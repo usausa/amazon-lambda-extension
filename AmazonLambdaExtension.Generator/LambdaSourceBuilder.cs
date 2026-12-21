@@ -373,6 +373,7 @@ internal static class LambdaSourceBuilder
         builder.AppendLine("try");
         builder.BeginScope();
         builder.AppendLine("await __pipeline__(ctx);");
+        BuildResultExtraction(builder, handler, hasFilter: true);
         builder.EndScope();
 
         if (handler.Type == HandlerType.HttpApiAuthorizer)
@@ -411,9 +412,6 @@ internal static class LambdaSourceBuilder
             builder.AppendLine("throw;");
             builder.EndScope();
         }
-
-        builder.NewLine();
-        BuildResultExtraction(builder, handler, hasFilter: true);
     }
 
     private static void BuildHttpTryCatch(SourceBuilder builder, LambdaModel model, HandlerModel handler)
@@ -986,14 +984,16 @@ internal static class LambdaSourceBuilder
             if (handler.ResponseType == ResponseType.HttpResult)
             {
                 builder.AppendLine(hasFilter
-                    ? $"return {ToResponseCall($"{HttpResultsType}.InternalServerError()")};"
+                    ? $"throw new {InvalidOperationExceptionType}(\"The result is not an IHttpResult.\");"
                     : $"return {ToResponseCall(NonNullResult(handler, "__result__"))};");
             }
             else if (handler.ResponseType == ResponseType.ProxyResponse)
             {
                 // APIGatewayHttpApiV2ProxyResponse はそのまま返す
                 // Return APIGatewayHttpApiV2ProxyResponse as-is
-                builder.AppendLine(hasFilter ? $"return ({V2ResponseType})ctx.Result!;" : $"return {NonNullResult(handler, "__result__")};");
+                builder.AppendLine(hasFilter
+                    ? $"return ctx.Result as {V2ResponseType} ?? throw new {InvalidOperationExceptionType}(\"The result is not an IHttpResult or APIGatewayHttpApiV2ProxyResponse.\");"
+                    : $"return {NonNullResult(handler, "__result__")};");
             }
             else if (handler.ResultType is null)
             {
