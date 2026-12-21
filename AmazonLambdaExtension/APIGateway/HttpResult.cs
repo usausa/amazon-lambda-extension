@@ -66,6 +66,7 @@ public sealed class HttpResult : IHttpResult
                     contentType = "text/plain";
                     break;
                 case Stream stream:
+                    using (stream)
                     using (MemoryStream buffer = new())
                     {
                         stream.CopyTo(buffer);

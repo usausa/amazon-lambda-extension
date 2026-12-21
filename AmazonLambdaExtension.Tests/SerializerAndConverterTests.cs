@@ -49,6 +49,29 @@ public sealed class SerializerAndConverterTests
         Assert.Throws<NotSupportedException>(() => result.ToResponse(new JsonBodySerializer(BodyJsonContext.Default)));
     }
 
+    [Fact]
+    public void StreamBodyIsDisposedAfterEncoding()
+    {
+        using var stream = new MemoryStream([1, 2, 3]);
+
+        var response = ((IHttpResult)HttpResults.Ok(stream)).ToResponse(null!);
+
+        Assert.Equal("AQID", response.Body);
+        Assert.True(response.IsBase64Encoded);
+        Assert.Equal("application/octet-stream", response.Headers["content-type"]);
+        Assert.Throws<ObjectDisposedException>(() => stream.ReadByte());
+    }
+
+    [Fact]
+    public void StreamBodyIsDisposedWhenReadFails()
+    {
+        using var stream = new FailingReadStream();
+        var result = (IHttpResult)HttpResults.Ok(stream);
+
+        Assert.Throws<IOException>(() => result.ToResponse(null!));
+        Assert.Throws<ObjectDisposedException>(() => stream.ReadByte());
+    }
+
     //--------------------------------------------------------------------------------
     // StringConverter culture independence
     //--------------------------------------------------------------------------------
@@ -87,6 +110,13 @@ public sealed class SerializerAndConverterTests
         {
             CultureInfo.CurrentCulture = original;
         }
+    }
+
+    private sealed class FailingReadStream : MemoryStream
+    {
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("Read failed.");
+
+        public override int Read(Span<byte> buffer) => throw new IOException("Read failed.");
     }
 }
 

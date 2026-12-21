@@ -79,6 +79,42 @@ public sealed class HandlerRuntimeTests
         Assert.Equal(500, (await CompilationHelper.InvokeAsync(assembly, "Null_Handler", new APIGatewayHttpApiV2ProxyRequest())).StatusCode);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("[Filter<PassFilter>]")]
+    public async Task StreamResultIsDisposedAfterEncoding(string filter)
+    {
+        var assembly = CompilationHelper.LoadAssembly(Head + $$"""
+            [Lambda]
+            {{filter}}
+            public sealed partial class Function
+            {
+                public static System.Collections.Generic.List<System.IO.Stream> Streams { get; } = [];
+
+                [HttpApi(LambdaHttpMethod.Get, "/a")]
+                public System.IO.Stream Raw() => Track(new System.IO.MemoryStream([1, 2, 3]));
+
+                [HttpApi(LambdaHttpMethod.Get, "/b")]
+                public IHttpResult Wrapped() => HttpResults.Ok(Track(new System.IO.MemoryStream([1, 2, 3])));
+
+                private static System.IO.Stream Track(System.IO.Stream stream)
+                {
+                    Streams.Add(stream);
+                    return stream;
+                }
+            }
+            """);
+
+        var raw = await CompilationHelper.InvokeAsync(assembly, "Raw_Handler", new APIGatewayHttpApiV2ProxyRequest());
+        var wrapped = await CompilationHelper.InvokeAsync(assembly, "Wrapped_Handler", new APIGatewayHttpApiV2ProxyRequest());
+
+        Assert.Equal("AQID", raw.Body);
+        Assert.Equal("AQID", wrapped.Body);
+        var streams = (List<Stream>)assembly.GetType("Test.Function", throwOnError: true)!.GetProperty("Streams")!.GetValue(null)!;
+        Assert.Equal(2, streams.Count);
+        Assert.All(streams, static x => Assert.False(x.CanRead));
+    }
+
     [Fact]
     public async Task FilterResultIsReturnedForPocoHandler()
     {
