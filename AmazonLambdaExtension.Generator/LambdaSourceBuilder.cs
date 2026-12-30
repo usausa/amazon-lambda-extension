@@ -740,7 +740,7 @@ internal static class LambdaSourceBuilder
         string init;
         if (String.IsNullOrEmpty(converterMethod))
         {
-            init = defaultLiteral is not null ? $"({typeName}){defaultLiteral}!" : $"default({typeName})!";
+            init = defaultLiteral is not null ? $"({typeName}){defaultLiteral}" : $"default({typeName})!";
         }
         else if (isNullable)
         {
@@ -870,7 +870,7 @@ internal static class LambdaSourceBuilder
             if (String.IsNullOrEmpty(converterMethod))
             {
                 // string
-                var init = defaultLiteral is not null ? $"({typeName}){defaultLiteral}!" : $"default({typeName})!";
+                var init = defaultLiteral is not null ? $"({typeName}){defaultLiteral}" : $"default({typeName})!";
                 builder.AppendLine($"var {pVar} = {init};");
                 builder.AppendLine($"if ({dictExpr} is not null &&");
                 builder.AppendLine($"    {dictExpr}.TryGetValue({CSharpLiteral.Format(key)}, out var {pRaw}))");

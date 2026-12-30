@@ -173,7 +173,7 @@ internal static class LambdaModelBuilder
         var usedCtor = serviceResolver is not null
             ? ctor ?? symbol.InstanceConstructors.OrderByDescending(static c => c.Parameters.Length).FirstOrDefault()
             : symbol.InstanceConstructors.FirstOrDefault(c => (c.Parameters.Length == 0) && compilation.IsSymbolAccessibleWithin(c, symbol));
-        if ((usedCtor is not null) && HasRequiredMembers(symbol) && !usedCtor.HasAttribute(SetsRequiredMembersAttributeName))
+        if ((usedCtor is not null) && symbol.HasRequiredMembers() && !usedCtor.HasAttribute(SetsRequiredMembersAttributeName))
         {
             diagnostics.Add(new DiagnosticInfo(Diagnostics.RequiredMembersNotSet, syntax.Identifier.GetLocation(), symbol.Name));
         }
@@ -892,23 +892,10 @@ internal static class LambdaModelBuilder
         // public 固定ではなく、実際に new できるか（同一アセンブリ internal や in-class private 等）で見る
         // Determine whether a parameterless constructor callable from the generation site (within = Lambda class) exists
         // Judged by actual constructability (same-assembly internal, in-class private, etc.), not a fixed public rule
-        var hasRequiredMembers = HasRequiredMembers(type);
+        var hasRequiredMembers = type.HasRequiredMembers();
         return type.InstanceConstructors.Any(c =>
             (c.Parameters.Length == 0) && compilation.IsSymbolAccessibleWithin(c, within) &&
             (!hasRequiredMembers || c.HasAttribute(SetsRequiredMembersAttributeName)));
-    }
-
-    private static bool HasRequiredMembers(INamedTypeSymbol type)
-    {
-        for (var current = type; current is not null; current = current.BaseType)
-        {
-            if (current.GetMembers().Any(static x => x is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static bool IsHandlerAttribute(AttributeData attr) =>

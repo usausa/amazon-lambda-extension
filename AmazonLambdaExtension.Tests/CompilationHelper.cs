@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.Loader;
 
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
@@ -73,10 +72,10 @@ internal static class CompilationHelper
     }
 
     public static Assembly LoadAssembly(string source) =>
-        LoadAssembly(Runner, source);
+        Runner.Run(source).LoadAssembly();
 
     public static Assembly LoadEntryPointAssembly(string source) =>
-        LoadAssembly(EntryPointRunner.WithOutputKind(OutputKind.ConsoleApplication), source);
+        EntryPointRunner.WithOutputKind(OutputKind.ConsoleApplication).Run(source).LoadAssembly();
 
     private static GeneratorResult RunGenerator(GeneratorTestRunner runner, string source)
     {
@@ -85,19 +84,6 @@ internal static class CompilationHelper
         return new GeneratorResult(
             result.GeneratorDiagnostics.ToImmutableArray(),
             result.GeneratedSources);
-    }
-
-    private static Assembly LoadAssembly(GeneratorTestRunner runner, string source)
-    {
-        var result = runner.Run(source);
-        Assert.True(result.Problems.Count == 0, String.Join(Environment.NewLine, result.Problems.Select(static x => x.ToString())));
-
-        using var stream = new MemoryStream();
-        var emitResult = result.OutputCompilation.Emit(stream);
-        Assert.True(emitResult.Success, String.Join(Environment.NewLine, emitResult.Diagnostics.Select(static x => x.ToString())));
-
-        stream.Position = 0;
-        return new AssemblyLoadContext(null, isCollectible: true).LoadFromStream(stream);
     }
 
     public static Task<APIGatewayHttpApiV2ProxyResponse> InvokeAsync(Assembly assembly, string handler, APIGatewayHttpApiV2ProxyRequest request)
@@ -124,6 +110,9 @@ internal static class CompilationHelper
     public sealed record GeneratorResult(
         ImmutableArray<Diagnostic> Diagnostics,
         IReadOnlyDictionary<string, string> Sources);
+
+    public static IReadOnlyList<string> GetProblemIdsWithoutImplementationOutput(string source) =>
+        [.. Runner.WithDisabledOutputs(IncrementalGeneratorOutputKind.Implementation).GetProblems(source).Select(static x => x.Id)];
 
     public static IncrementalRunResult RunIncremental(string source, string addedSource) =>
         Runner.WithTracking().RunIncremental(source, addedSource);

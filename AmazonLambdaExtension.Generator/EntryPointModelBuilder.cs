@@ -35,7 +35,7 @@ internal static class EntryPointModelBuilder
 
         // フェーズ2b: Native AOT で発行するときは、実行ファイルでないと bootstrap ができない（ライブラリのままだと、警告なしにネイティブのライブラリになる）
         // Phase 2b: When publishing with Native AOT, only an executable produces the bootstrap (a library silently becomes a native library)
-        if (options.TryGetValue<bool>("PublishAot", out var publishAot) && publishAot &&
+        if (options.TryGetBuildProperty<bool>("PublishAot", out var publishAot) && publishAot &&
             (compilation.Options.OutputKind is not (OutputKind.ConsoleApplication or OutputKind.WindowsApplication)))
         {
             diagnostics.Add(new DiagnosticInfo(Diagnostics.EntryPointNotExecutable, location, assemblyName));

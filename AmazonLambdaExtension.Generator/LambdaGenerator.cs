@@ -22,16 +22,11 @@ public sealed class LambdaGenerator : IIncrementalGenerator
                 LambdaAttributeFullName,
                 static (syntax, _) => IsClassSyntax(syntax),
                 static (ctx, _) => LambdaModelBuilder.BuildLambdaModel(ctx));
-        var treeProvider = context.ForAttributeWithMetadataNameSyntaxTrees(
-            LambdaAttributeFullName,
-            static (syntax, _) => IsClassSyntax(syntax));
 
         var collected = provider.Collect();
-        context.RegisterSourceOutput(
-            collected.Combine(treeProvider),
-            static (ctx, input) => ctx.ReportDiagnostics(SelectDiagnostics(input.Left), input.Right));
+        context.ReportDiagnostics(collected.SelectMany(static (results, _) => SelectDiagnostics(results)));
         var models = collected.SelectMany(static (results, _) => SelectModels(results));
-        context.RegisterImplementationSourceOutput(models, static (ctx, model) => Execute(ctx, model));
+        context.RegisterSourceOutput(models, static (ctx, model) => Execute(ctx, model));
 
         // [assembly: LambdaEntryPoint] があれば、生成した全ハンドラーを _HANDLER で振り分ける Main を生成
         // When [assembly: LambdaEntryPoint] exists, generate Main that dispatches all generated handlers by _HANDLER
@@ -41,27 +36,22 @@ public sealed class LambdaGenerator : IIncrementalGenerator
                 static (syntax, _) => syntax is CompilationUnitSyntax,
                 static (ctx, options, _) => EntryPointModelBuilder.BuildEntryPointModel(ctx, options))
             .Collect();
-        var entryPointTreeProvider = context.ForAttributeWithMetadataNameSyntaxTrees(
-            LambdaEntryPointAttributeFullName,
-            static (syntax, _) => syntax is CompilationUnitSyntax);
         // トップレベルの文があると、生成した Main は警告 CS7022 だけで無視されるため、文のあるファイルを集める
         // With top-level statements the generated Main is ignored with only warning CS7022, so collect the files that have them
-        var topLevelStatementTrees = context.SyntaxProvider
+        var topLevelStatements = context.SyntaxProvider
             .CreateSyntaxProvider(
                 static (syntax, _) => syntax is GlobalStatementSyntax,
-                static (ctx, _) => ctx.Node.SyntaxTree)
+                static (ctx, _) => LocationInfo.CreateFrom(ctx.Node))
             .Collect();
 
-        context.RegisterSourceOutput(
-            entryPoints.Combine(entryPointTreeProvider),
-            static (ctx, input) => ctx.ReportDiagnostics(input.Left.SelectError().Distinct(), input.Right));
-        context.RegisterSourceOutput(
-            entryPoints.Combine(topLevelStatementTrees),
-            static (ctx, input) => ReportTopLevelStatements(ctx, input.Left, input.Right));
+        context.ReportDiagnostics(entryPoints.SelectMany(static (results, _) => results.SelectDiagnostics().Distinct()));
+        context.ReportDiagnostics(entryPoints
+            .Combine(topLevelStatements)
+            .SelectMany(static (input, _) => SelectTopLevelStatementDiagnostics(input.Left, input.Right)));
         // 実行ファイルの入口は設計時のビルドでも要るため、実装専用の出力にはしない
         // The executable entry point is needed in design-time builds too, so it is not an implementation-only output
         context.RegisterSourceOutput(
-            entryPoints.Combine(models.Collect()).Combine(topLevelStatementTrees),
+            entryPoints.Combine(models.Collect()).Combine(topLevelStatements.Select(static (statements, _) => !statements.IsEmpty)),
             static (ctx, input) => ExecuteEntryPoint(ctx, input.Left.Left, input.Left.Right, input.Right));
     }
 
@@ -75,14 +65,15 @@ public sealed class LambdaGenerator : IIncrementalGenerator
         HintNameBuilder.Build(model.Namespace, model.ClassName);
 
     private static IEnumerable<DiagnosticInfo> SelectDiagnostics(ImmutableArray<Result<LambdaModel>> results) =>
-        results.SelectError()
-            .Concat(FindHintNameCollisions(results).Values)
+        results.SelectDiagnostics()
+            .Concat(HintNameBuilder.FindCollisions(results.SelectValue(), GetHintKey).Values
+                .Select(static x => new DiagnosticInfo(Diagnostics.HintNameCollision, null, GetTypeName(x.Item), GetTypeName(x.Other))))
             .Concat(results.SelectValue().SelectMany(static x => FindHandlerCollisions(x).Values))
             .Distinct();
 
     private static IEnumerable<LambdaModel> SelectModels(ImmutableArray<Result<LambdaModel>> results)
     {
-        var collisions = FindHintNameCollisions(results);
+        var collisions = HintNameBuilder.FindCollisions(results.SelectValue(), GetHintKey);
         var emitted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var model in results.SelectValue())
         {
@@ -92,26 +83,6 @@ public sealed class LambdaGenerator : IIncrementalGenerator
                 yield return model;
             }
         }
-    }
-
-    private static Dictionary<string, DiagnosticInfo> FindHintNameCollisions(ImmutableArray<Result<LambdaModel>> results)
-    {
-        var collisions = new Dictionary<string, DiagnosticInfo>(StringComparer.Ordinal);
-        var firsts = new Dictionary<string, LambdaModel>(StringComparer.OrdinalIgnoreCase);
-        foreach (var model in results.SelectValue().OrderBy(GetHintKey, StringComparer.Ordinal))
-        {
-            var key = GetHintKey(model);
-            if (!firsts.TryGetValue(key, out var first))
-            {
-                firsts.Add(key, model);
-            }
-            else if ((GetHintKey(first) != key) && !collisions.ContainsKey(key))
-            {
-                collisions.Add(key, new DiagnosticInfo(Diagnostics.HintNameCollision, (Location?)null, GetTypeName(model), GetTypeName(first)));
-            }
-        }
-
-        return collisions;
     }
 
     private static Dictionary<string, DiagnosticInfo> FindHandlerCollisions(LambdaModel model)
@@ -126,7 +97,7 @@ public sealed class LambdaGenerator : IIncrementalGenerator
             }
             else if ((first != handler.MethodName) && !collisions.ContainsKey(handler.MethodName))
             {
-                collisions.Add(handler.MethodName, new DiagnosticInfo(Diagnostics.HintNameCollision, (Location?)null, $"{GetTypeName(model)}.{handler.MethodName}", $"{GetTypeName(model)}.{first}"));
+                collisions.Add(handler.MethodName, new DiagnosticInfo(Diagnostics.HintNameCollision, null, $"{GetTypeName(model)}.{handler.MethodName}", $"{GetTypeName(model)}.{first}"));
             }
         }
 
@@ -135,7 +106,7 @@ public sealed class LambdaGenerator : IIncrementalGenerator
 
     private static void Execute(SourceProductionContext context, LambdaModel model)
     {
-        var builder = new SourceBuilder();
+        using var builder = new SourceBuilder();
 
         LambdaSourceBuilder.BuildShared(builder, model);
         context.AddSource(HintNameBuilder.Build(model.Namespace, model.ClassName, "__shared__"), builder);
@@ -155,25 +126,22 @@ public sealed class LambdaGenerator : IIncrementalGenerator
         }
     }
 
-    private static void ReportTopLevelStatements(SourceProductionContext context, ImmutableArray<Result<EntryPointModel>> entryPoints, ImmutableArray<SyntaxTree> trees)
+    private static IEnumerable<DiagnosticInfo> SelectTopLevelStatementDiagnostics(ImmutableArray<Result<EntryPointModel>> entryPoints, ImmutableArray<LocationInfo?> statements)
     {
         // [LambdaEntryPoint] とトップレベルの文の両方があれば、最初の文の位置に ALE0604 を出す
         // When both [LambdaEntryPoint] and top-level statements exist, report ALE0604 at the first statement
-        if (entryPoints.IsEmpty || trees.IsEmpty)
+        if (!entryPoints.IsEmpty && !statements.IsEmpty)
         {
-            return;
+            yield return new DiagnosticInfo(Diagnostics.TopLevelStatementsWithEntryPoint, statements[0]);
         }
-
-        var statement = trees[0].GetRoot(context.CancellationToken).ChildNodes().OfType<GlobalStatementSyntax>().First();
-        context.ReportDiagnostic(new DiagnosticInfo(Diagnostics.TopLevelStatementsWithEntryPoint, statement.GetLocation()), trees);
     }
 
-    private static void ExecuteEntryPoint(SourceProductionContext context, ImmutableArray<Result<EntryPointModel>> entryPoints, ImmutableArray<LambdaModel> models, ImmutableArray<SyntaxTree> topLevelStatementTrees)
+    private static void ExecuteEntryPoint(SourceProductionContext context, ImmutableArray<Result<EntryPointModel>> entryPoints, ImmutableArray<LambdaModel> models, bool hasTopLevelStatements)
     {
         // トップレベルの文があるとき（ALE0604）は、無視される Main を生成しない
         // Do not generate Main, which would be ignored, when top-level statements exist (ALE0604)
         var entryPoint = entryPoints.SelectValue().FirstOrDefault();
-        if ((entryPoint is null) || !topLevelStatementTrees.IsEmpty)
+        if ((entryPoint is null) || hasTopLevelStatements)
         {
             return;
         }
@@ -191,7 +159,7 @@ public sealed class LambdaGenerator : IIncrementalGenerator
             .OrderBy(x => EntryPointSourceBuilder.BuildHandlerName(entryPoint, x.Model, x.Handler), StringComparer.Ordinal)
             .ToArray();
 
-        var builder = new SourceBuilder();
+        using var builder = new SourceBuilder();
         EntryPointSourceBuilder.Build(builder, entryPoint, handlers);
         context.AddSource(EntryPointSourceBuilder.HintName, builder);
     }

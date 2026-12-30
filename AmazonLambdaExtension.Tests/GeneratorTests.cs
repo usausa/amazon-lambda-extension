@@ -1089,4 +1089,37 @@ public sealed class GeneratorTests(ITestOutputHelper output)
         Assert.Contains("APIGatewayCustomAuthorizerV2Request", handlerSource, StringComparison.Ordinal);
         Assert.Contains(".ToIamResponse(request.RouteArn)", handlerSource, StringComparison.Ordinal);
     }
+
+    //--------------------------------------------------------------------------------
+    // Output
+    //--------------------------------------------------------------------------------
+
+    [Fact]
+    public void UserCodeCompilesWithoutImplementationOutput()
+    {
+        const string source =
+            """
+            namespace Test;
+
+            using AmazonLambdaExtension.Annotations;
+
+            public sealed class MyEvent { }
+
+            [Lambda]
+            public sealed partial class Function
+            {
+                [Event]
+                public void Handle(MyEvent ev)
+                {
+                }
+            }
+
+            public static class Caller
+            {
+                public static object Call(MyEvent ev, Amazon.Lambda.Core.ILambdaContext context) => Function.Handle_Handler(ev, context);
+            }
+            """;
+
+        Assert.Empty(CompilationHelper.GetProblemIdsWithoutImplementationOutput(source));
+    }
 }
