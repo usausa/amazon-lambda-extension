@@ -197,7 +197,7 @@ services.AddSingleton(new LambdaClaimsOptions { NameClaimType = "preferred_usern
 
 - With claims, the identity is authenticated. As with ASP.NET Core's JwtBearer, its `AuthenticationType` is `AuthenticationTypes.Federation`, and the `Issuer` of each claim is the `iss` claim (or `LOCAL AUTHORITY`). Without claims (for example, without a JWT authorizer), the `ClaimsPrincipal` is empty and unauthenticated.
 - Filters read and replace the caller with `LambdaInvocationContext.User`. It is created when first read, and the handler receives the replaced one. For example, a filter can set the `User` from its own authentication.
-- In `[FunctionUrl]` handlers, the `ClaimsPrincipal` is `LambdaInvocationContext.User` with filters, or an unauthenticated one without filters (a Function URL has no JWT authorizer). It cannot be used in `[HttpApiAuthorizer]` and `[Event]` handlers (ALE0404).
+- In `[FunctionUrl]` handlers, the `ClaimsPrincipal` is `LambdaInvocationContext.User` with filters, or an unauthenticated one without filters (a Function URL has no JWT authorizer). It cannot be used in `[HttpApiAuthorizer]` and `[Event]` handlers (ALE0406).
 - `[FromCookie]` reads cookies with the same rules as ASP.NET Core's `HttpRequest.Cookies`: names are case-insensitive, values are URL-decoded (`+` is kept), the last one wins for the same name, an empty value is ignored (an earlier value stays), an entry with a character that is not allowed (whitespace, `"`, `,`, `;`, `\`, or non-ASCII) or with a space before `=` is ignored, and a quoted value keeps its quotes.
 - Difference from AzureFunctionsExtension: the `User` there is the one the app sets on `HttpContext.User` (for example, with JwtBearer). With JwtBearer, `MapInboundClaims = false` and the same `NameClaimType` / `RoleClaimType` give the same claims as here, except for the following, which come from the strings of API Gateway:
   - An array element containing a space is split here, because the separators are lost in the string (`["a b","c"]` arrives as `[a b c]`).
@@ -280,7 +280,7 @@ services.AddSingleton<IBindingErrorResultFactory, BindingErrorResultFactory>();
 
 Apply classes implementing `ILambdaFilter` to a class with `[Filter<T>(Order = N)]`.
 They are chained in ascending `Order`, and you can write logic before and after `await next(ctx)`.
-With `[ServiceResolver]`, filters are resolved from the container for each invocation, so register them (any lifetime). Without it, they are created with their parameterless constructor (ALE0202 / ALE0203).
+With `[ServiceResolver]`, filters are resolved from the container for each invocation, so register them (any lifetime). Without it, they are created with their parameterless constructor (ALE0203 / ALE0204).
 
 ```csharp
 public sealed class LoggingFilter : ILambdaFilter
@@ -408,7 +408,7 @@ public partial class CrudFunctions
 - Take the request as `APIGatewayCustomAuthorizerV2Request`, the payload of an HTTP API Lambda authorizer. Filters can then tell the authorizer apart from HTTP handlers (see [Assembly-level Filters](#assembly-level-filters)).
 - When returning the IAM policy format with `EnableSimpleResponses = false`, receiving an `APIGatewayCustomAuthorizerV2Request` automatically populates `RouteArn`.
 - When a parameter fails to bind (for example, `[FromQuery] int page` with `page=x`), the handler is not called, and `AuthorizerResults.Deny()` is returned, as when the handler throws an exception.
-- `[FromBody]` cannot be used, because the request of a Lambda authorizer has no body (ALE0402).
+- `[FromBody]` cannot be used, because the request of a Lambda authorizer has no body (ALE0404).
 
 ## Event Handler
 

@@ -197,7 +197,7 @@ services.AddSingleton(new LambdaClaimsOptions { NameClaimType = "preferred_usern
 
 - クレームがあれば、認証済みの `ClaimsPrincipal` になります。ASP.NET Core の JwtBearer と同じく、`AuthenticationType` は `AuthenticationTypes.Federation`、各クレームの `Issuer` は `iss` のクレーム（なければ `LOCAL AUTHORITY`）です。クレームがなければ（JWT オーソライザーがないときなど）、空の未認証の `ClaimsPrincipal` になります。
 - フィルターは `LambdaInvocationContext.User` で呼び出し元を読み、差し替えられます。最初に読んだときに作り、ハンドラーには差し替えた後のものが渡ります。たとえば、独自の認証をするフィルターが `User` を入れられます。
-- `[FunctionUrl]` のハンドラーでは、フィルターがあれば `LambdaInvocationContext.User`、なければ未認証の `ClaimsPrincipal` が渡ります（Function URL には JWT オーソライザーがありません）。`[HttpApiAuthorizer]` と `[Event]` のハンドラーでは使えません（ALE0404）。
+- `[FunctionUrl]` のハンドラーでは、フィルターがあれば `LambdaInvocationContext.User`、なければ未認証の `ClaimsPrincipal` が渡ります（Function URL には JWT オーソライザーがありません）。`[HttpApiAuthorizer]` と `[Event]` のハンドラーでは使えません（ALE0406）。
 - `[FromCookie]` は、ASP.NET Core の `HttpRequest.Cookies` と同じ規則で Cookie を読みます。名前の大文字と小文字は区別せず、値は URL デコードし（`+` はそのまま）、同じ名前が複数あれば最後のものを使います。空の値は無視します（前の値が残ります）。使えない文字（空白、`"`、`,`、`;`、`\`、ASCII 以外）を含む項目と、`=` の前に空白がある項目は無視します。引用符で囲んだ値は、引用符ごと値になります。
 - AzureFunctionsExtension との違い: あちらの `User` は、アプリが `HttpContext.User` に入れたもの（JwtBearer など）です。JwtBearer で `MapInboundClaims = false` にし、`NameClaimType` / `RoleClaimType` をここと同じにすれば、同じクレームになります。ただし、API Gateway の文字列から作るため、次の点が違います。
   - 要素に空白を含む配列は、ここでは分かれます。文字列では区切りが失われるためです（`["a b","c"]` は `[a b c]` で届きます）。
@@ -280,7 +280,7 @@ services.AddSingleton<IBindingErrorResultFactory, BindingErrorResultFactory>();
 
 `ILambdaFilter` を実装したクラスを `[Filter<T>(Order = N)]` でクラスに付与します。
 `Order` 昇順でチェインされ、`await next(ctx)` の前後に処理を記述できます。
-`[ServiceResolver]` があると、フィルターは呼び出しごとにコンテナーから取り出すので、登録してください（寿命は問いません）。ないときは、引数のないコンストラクターで作ります（ALE0202 / ALE0203）。
+`[ServiceResolver]` があると、フィルターは呼び出しごとにコンテナーから取り出すので、登録してください（寿命は問いません）。ないときは、引数のないコンストラクターで作ります（ALE0203 / ALE0204）。
 
 ```csharp
 public sealed class LoggingFilter : ILambdaFilter
@@ -408,7 +408,7 @@ public partial class CrudFunctions
 - 要求は、HTTP API の Lambda オーソライザーのペイロードである `APIGatewayCustomAuthorizerV2Request` で受け取ります。フィルターがオーソライザーを HTTP のハンドラーと見分けられます（[Assembly-level Filters](#assembly-level-filters) を参照）。
 - `EnableSimpleResponses = false` で IAM policy 形式を返す場合は、`APIGatewayCustomAuthorizerV2Request` を受けると `RouteArn` が自動的に反映されます。
 - 引数の読み取りに失敗すると（たとえば `[FromQuery] int page` に `page=x`）、ハンドラーは呼ばれず、ハンドラーが例外を投げたときと同じく `AuthorizerResults.Deny()` を返します。
-- Lambda オーソライザーの要求には本文がないため、`[FromBody]` は使えません（ALE0402）。
+- Lambda オーソライザーの要求には本文がないため、`[FromBody]` は使えません（ALE0404）。
 
 ## Event Handler
 

@@ -158,7 +158,7 @@ public sealed class GeneratedCodeTests
     }
 
     [Fact]
-    public void Ale0309BaseClassHandlerIsReportedOnce()
+    public void Ale0313BaseClassHandlerIsReportedOnce()
     {
         const string source =
             """
@@ -188,7 +188,7 @@ public sealed class GeneratedCodeTests
             }
             """;
 
-        Assert.Equal(["ALE0309"], CompilationHelper.GetProblemIds(source));
+        Assert.Equal(["ALE0313"], CompilationHelper.GetProblemIds(source));
     }
 
     [Theory]

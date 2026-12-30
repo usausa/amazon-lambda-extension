@@ -111,8 +111,17 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
-    public static DiagnosticDescriptor AbstractFilter { get; } = new(
+    public static DiagnosticDescriptor FileLocalFilter { get; } = new(
         id: "ALE0202",
+        title: "Filter must not be file-local",
+        messageFormat: "Filter type is file-local, and the generated code cannot use it. type=[{0}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
+    public static DiagnosticDescriptor AbstractFilter { get; } = new(
+        id: "ALE0203",
         title: "Filter must not be abstract",
         messageFormat: "Filter type is abstract. type=[{0}]",
         category: "Usage",
@@ -121,7 +130,7 @@ internal static class Diagnostics
         customTags: DiagnosticTags.NotSuppressible);
 
     public static DiagnosticDescriptor FilterNoParameterlessCtor { get; } = new(
-        id: "ALE0203",
+        id: "ALE0204",
         title: "Invalid filter constructor",
         messageFormat: "Filter has no parameterless constructor (with [SetsRequiredMembers] when it has required members). type=[{0}]",
         category: "Usage",
@@ -129,19 +138,26 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
-    public static DiagnosticDescriptor FileLocalFilter { get; } = new(
-        id: "ALE0204",
-        title: "Filter must not be file-local",
-        messageFormat: "Filter type is file-local, and the generated code cannot use it. type=[{0}]",
-        category: "Usage",
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        customTags: DiagnosticTags.NotSuppressible);
-
     // Handler (03xx)
 
-    public static DiagnosticDescriptor MultipleHandlerAttributes { get; } = new(
+    public static DiagnosticDescriptor StaticHandler { get; } = new(
         id: "ALE0301",
+        title: "Handler is static",
+        messageFormat: "Static handler is not generated. handler=[{0}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public static DiagnosticDescriptor NoHandlerAttribute { get; } = new(
+        id: "ALE0302",
+        title: "No handler attribute",
+        messageFormat: "Handler has no recognized attribute. handler=[{0}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public static DiagnosticDescriptor MultipleHandlerAttributes { get; } = new(
+        id: "ALE0304",
         title: "Multiple handler attributes",
         messageFormat: "Handler has multiple handler attributes. handler=[{0}]",
         category: "Usage",
@@ -149,8 +165,16 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
+    public static DiagnosticDescriptor AuthorizerMethodNotFound { get; } = new(
+        id: "ALE0305",
+        title: "Authorizer method not found",
+        messageFormat: "Authorizer method is not in the same class. handler=[{0}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
     public static DiagnosticDescriptor GenericHandler { get; } = new(
-        id: "ALE0302",
+        id: "ALE0306",
         title: "Handler must not be generic",
         messageFormat: "Handler must not be generic. handler=[{0}]",
         category: "Usage",
@@ -159,7 +183,7 @@ internal static class Diagnostics
         customTags: DiagnosticTags.NotSuppressible);
 
     public static DiagnosticDescriptor EventHandlerMissingPayload { get; } = new(
-        id: "ALE0303",
+        id: "ALE0308",
         title: "Missing event payload",
         messageFormat: "[Event] handler has no payload parameter. handler=[{0}]",
         category: "Usage",
@@ -168,7 +192,7 @@ internal static class Diagnostics
         customTags: DiagnosticTags.NotSuppressible);
 
     public static DiagnosticDescriptor EventHandlerMultiplePayloads { get; } = new(
-        id: "ALE0304",
+        id: "ALE0309",
         title: "Multiple event payloads",
         messageFormat: "[Event] handler has multiple payload parameters. handler=[{0}]",
         category: "Usage",
@@ -177,7 +201,7 @@ internal static class Diagnostics
         customTags: DiagnosticTags.NotSuppressible);
 
     public static DiagnosticDescriptor AuthorizerInvalidReturnType { get; } = new(
-        id: "ALE0305",
+        id: "ALE0310",
         title: "Invalid authorizer return type",
         messageFormat: "[HttpApiAuthorizer] return type must be IAuthorizerResult. handler=[{0}]",
         category: "Usage",
@@ -185,49 +209,8 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
-    public static DiagnosticDescriptor OverloadedHandler { get; } = new(
-        id: "ALE0306",
-        title: "Handler is overloaded",
-        messageFormat: "Handler name is not unique. handler=[{0}]",
-        category: "Usage",
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        customTags: DiagnosticTags.NotSuppressible);
-
-    public static DiagnosticDescriptor NoHandlerAttribute { get; } = new(
-        id: "ALE0307",
-        title: "No handler attribute",
-        messageFormat: "Handler has no recognized attribute. handler=[{0}]",
-        category: "Usage",
-        defaultSeverity: DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
-
-    public static DiagnosticDescriptor AuthorizerMethodNotFound { get; } = new(
-        id: "ALE0308",
-        title: "Authorizer method not found",
-        messageFormat: "Authorizer method is not in the same class. handler=[{0}]",
-        category: "Usage",
-        defaultSeverity: DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
-
-    public static DiagnosticDescriptor BaseClassHandler { get; } = new(
-        id: "ALE0309",
-        title: "Handler declared in a base class",
-        messageFormat: "Handler declared in a base class is not generated. handler=[{0}]",
-        category: "Usage",
-        defaultSeverity: DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
-
-    public static DiagnosticDescriptor StaticHandler { get; } = new(
-        id: "ALE0311",
-        title: "Handler is static",
-        messageFormat: "Static handler is not generated. handler=[{0}]",
-        category: "Usage",
-        defaultSeverity: DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
-
     public static DiagnosticDescriptor InaccessibleEventType { get; } = new(
-        id: "ALE0312",
+        id: "ALE0311",
         title: "Event type is less accessible",
         messageFormat: "Payload or result type is less accessible than the class. handler=[{0}], type=[{1}]",
         category: "Usage",
@@ -235,10 +218,27 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
+    public static DiagnosticDescriptor OverloadedHandler { get; } = new(
+        id: "ALE0312",
+        title: "Handler is overloaded",
+        messageFormat: "Handler name is not unique. handler=[{0}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
+    public static DiagnosticDescriptor BaseClassHandler { get; } = new(
+        id: "ALE0313",
+        title: "Handler declared in a base class",
+        messageFormat: "Handler declared in a base class is not generated. handler=[{0}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
     // Parameter (04xx)
 
     public static DiagnosticDescriptor MultipleBindingAttributes { get; } = new(
-        id: "ALE0401",
+        id: "ALE0402",
         title: "Multiple binding attributes",
         messageFormat: "Parameter has multiple binding attributes. handler=[{0}], parameter=[{1}]",
         category: "Usage",
@@ -246,8 +246,17 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
+    public static DiagnosticDescriptor ByReferenceParameter { get; } = new(
+        id: "ALE0403",
+        title: "Parameter is passed by reference",
+        messageFormat: "Parameter must not be ref, out, or ref readonly. handler=[{0}], parameter=[{1}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
     public static DiagnosticDescriptor FromBodyOutsideHttpHandler { get; } = new(
-        id: "ALE0402",
+        id: "ALE0404",
         title: "[FromBody] outside HTTP handler",
         messageFormat: "[FromBody] needs an HTTP API or Function URL handler. handler=[{0}]",
         category: "Usage",
@@ -256,7 +265,7 @@ internal static class Diagnostics
         customTags: DiagnosticTags.NotSuppressible);
 
     public static DiagnosticDescriptor InvalidEventBinding { get; } = new(
-        id: "ALE0403",
+        id: "ALE0405",
         title: "Invalid Event binding",
         messageFormat: "[Event] handler cannot use this binding. handler=[{0}], attribute=[{1}], parameter=[{2}]",
         category: "Usage",
@@ -265,7 +274,7 @@ internal static class Diagnostics
         customTags: DiagnosticTags.NotSuppressible);
 
     public static DiagnosticDescriptor ClaimsPrincipalOutsideHttpHandler { get; } = new(
-        id: "ALE0404",
+        id: "ALE0406",
         title: "ClaimsPrincipal outside HTTP handler",
         messageFormat: "ClaimsPrincipal parameter needs an HTTP API or Function URL handler. handler=[{0}]",
         category: "Usage",
@@ -274,7 +283,7 @@ internal static class Diagnostics
         customTags: DiagnosticTags.NotSuppressible);
 
     public static DiagnosticDescriptor FromCookieOutsideHttpHandler { get; } = new(
-        id: "ALE0405",
+        id: "ALE0407",
         title: "[FromCookie] outside HTTP handler",
         messageFormat: "[FromCookie] needs an HTTP API or Function URL handler. handler=[{0}]",
         category: "Usage",
@@ -282,8 +291,16 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
+    public static DiagnosticDescriptor FromAuthorizerOutsideHttpApi { get; } = new(
+        id: "ALE0408",
+        title: "[FromAuthorizer] outside HTTP API",
+        messageFormat: "[FromAuthorizer] needs an HTTP API handler. handler=[{0}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
     public static DiagnosticDescriptor UnsupportedBindingType { get; } = new(
-        id: "ALE0406",
+        id: "ALE0409",
         title: "Unsupported binding type",
         messageFormat: "Binding type is not supported. type=[{0}]",
         category: "Usage",
@@ -291,30 +308,13 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
-    public static DiagnosticDescriptor FromAuthorizerOutsideHttpApi { get; } = new(
-        id: "ALE0407",
-        title: "[FromAuthorizer] outside HTTP API",
-        messageFormat: "[FromAuthorizer] needs an HTTP API handler. handler=[{0}]",
-        category: "Usage",
-        defaultSeverity: DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
-
     public static DiagnosticDescriptor MissingRouteParameter { get; } = new(
-        id: "ALE0410",
+        id: "ALE0411",
         title: "Missing route parameter",
         messageFormat: "Route variable is not bound with [FromRoute]. variable=[{0}], handler=[{1}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
-
-    public static DiagnosticDescriptor ByReferenceParameter { get; } = new(
-        id: "ALE0411",
-        title: "Parameter is passed by reference",
-        messageFormat: "Parameter must not be ref, out, or ref readonly. handler=[{0}], parameter=[{1}]",
-        category: "Usage",
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        customTags: DiagnosticTags.NotSuppressible);
 
     // Generation (05xx)
 
@@ -358,7 +358,7 @@ internal static class Diagnostics
 
     public static DiagnosticDescriptor TopLevelStatementsWithEntryPoint { get; } = new(
         id: "ALE0604",
-        title: "Top-level statements with LambdaEntryPoint",
+        title: "Top-level statements with entry point",
         messageFormat: "[LambdaEntryPoint] cannot be used with top-level statements, because the generated Main is ignored",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,

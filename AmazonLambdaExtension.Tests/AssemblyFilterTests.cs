@@ -127,7 +127,7 @@ public sealed class AssemblyFilterTests
             }
             """).Diagnostics;
 
-        var diagnostic = Assert.Single(diagnostics, static x => x.Id == "ALE0203");
+        var diagnostic = Assert.Single(diagnostics, static x => x.Id == "ALE0204");
         Assert.True(diagnostic.Location.IsInSource);
     }
 

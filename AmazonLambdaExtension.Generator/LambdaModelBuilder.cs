@@ -659,8 +659,8 @@ internal static class LambdaModelBuilder
                 method.Name));
         }
 
-        // [FromCookie] は v2 形式の Cookie を読むため、読み先を持たない種別のハンドラーでは生成できない（[Event] は ALE0403 で扱う）
-        // [FromCookie] reads payload v2 cookies, so it cannot be generated for handler kinds without that source ([Event] is covered by ALE0403)
+        // [FromCookie] は v2 形式の Cookie を読むため、読み先を持たない種別のハンドラーでは生成できない（[Event] は ALE0405 で扱う）
+        // [FromCookie] reads payload v2 cookies, so it cannot be generated for handler kinds without that source ([Event] is covered by ALE0405)
         if ((bindingType == ParameterBindingType.FromCookie) &&
             (handlerType != HandlerType.HttpApi) &&
             (handlerType != HandlerType.FunctionUrl) &&

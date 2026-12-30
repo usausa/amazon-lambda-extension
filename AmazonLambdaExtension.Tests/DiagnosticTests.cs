@@ -257,7 +257,7 @@ public class DiagnosticTests
             }
             """);
         Assert.DoesNotContain("ALE0103", ids);
-        Assert.DoesNotContain("ALE0203", ids);
+        Assert.DoesNotContain("ALE0204", ids);
     }
 
     [Fact]
@@ -328,83 +328,7 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void Ale0202AbstractFilterWithoutServiceResolverEmitsDiagnostic()
-    {
-        var ids = GetDiagnosticIds(
-            """
-            namespace Test;
-            using System.Threading.Tasks;
-            using AmazonLambdaExtension.Annotations;
-            using AmazonLambdaExtension.APIGateway;
-            using AmazonLambdaExtension.Filters;
-            public abstract class AbstractFilter : ILambdaFilter
-            {
-                public abstract ValueTask InvokeAsync(LambdaInvocationContext ctx, LambdaFilterDelegate next);
-            }
-            [Lambda]
-            [Filter<AbstractFilter>]
-            public sealed partial class Function
-            {
-                [HttpApi(LambdaHttpMethod.Get, "/a")]
-                public IHttpResult Handle() => HttpResults.Ok();
-            }
-            """);
-        Assert.Contains("ALE0202", ids);
-    }
-
-    [Fact]
-    public void Ale0203FilterHasNoPublicParameterlessCtorWithoutServiceResolverEmitsDiagnostic()
-    {
-        var ids = GetDiagnosticIds(
-            """
-            namespace Test;
-            using System.Threading.Tasks;
-            using AmazonLambdaExtension.Annotations;
-            using AmazonLambdaExtension.APIGateway;
-            using AmazonLambdaExtension.Filters;
-            public sealed class MyFilter : ILambdaFilter
-            {
-                public MyFilter(int x) { }
-                public ValueTask InvokeAsync(LambdaInvocationContext ctx, LambdaFilterDelegate next) => next(ctx);
-            }
-            [Lambda]
-            [Filter<MyFilter>]
-            public sealed partial class Function
-            {
-                [HttpApi(LambdaHttpMethod.Get, "/a")]
-                public IHttpResult Handle() => HttpResults.Ok();
-            }
-            """);
-        Assert.Contains("ALE0203", ids);
-    }
-
-    [Fact]
-    public void Ale0203InternalFilterWithAccessibleCtorEmitsNoDiagnostic()
-    {
-        var ids = GetDiagnosticIds(
-            """
-            namespace Test;
-            using System.Threading.Tasks;
-            using AmazonLambdaExtension.Annotations;
-            using AmazonLambdaExtension.APIGateway;
-            using AmazonLambdaExtension.Filters;
-            internal sealed class InternalFilter : ILambdaFilter
-            {
-                public ValueTask InvokeAsync(LambdaInvocationContext ctx, LambdaFilterDelegate next) => next(ctx);
-            }
-            [Lambda]
-            [Filter<InternalFilter>]
-            public sealed partial class Function
-            {
-                [HttpApi(LambdaHttpMethod.Get, "/a")]
-                public IHttpResult Handle() => HttpResults.Ok();
-            }
-            """);
-        Assert.DoesNotContain("ALE0203", ids);
-    }
-
-    [Fact]
-    public void Ale0204FileLocalFilterEmitsDiagnostic()
+    public void Ale0202FileLocalFilterEmitsDiagnostic()
     {
         var ids = CompilationHelper.GetProblemIds(
             """
@@ -427,7 +351,83 @@ public class DiagnosticTests
                 public IHttpResult Handle() => HttpResults.Ok();
             }
             """);
-        Assert.Equal(["ALE0204"], ids);
+        Assert.Equal(["ALE0202"], ids);
+    }
+
+    [Fact]
+    public void Ale0203AbstractFilterWithoutServiceResolverEmitsDiagnostic()
+    {
+        var ids = GetDiagnosticIds(
+            """
+            namespace Test;
+            using System.Threading.Tasks;
+            using AmazonLambdaExtension.Annotations;
+            using AmazonLambdaExtension.APIGateway;
+            using AmazonLambdaExtension.Filters;
+            public abstract class AbstractFilter : ILambdaFilter
+            {
+                public abstract ValueTask InvokeAsync(LambdaInvocationContext ctx, LambdaFilterDelegate next);
+            }
+            [Lambda]
+            [Filter<AbstractFilter>]
+            public sealed partial class Function
+            {
+                [HttpApi(LambdaHttpMethod.Get, "/a")]
+                public IHttpResult Handle() => HttpResults.Ok();
+            }
+            """);
+        Assert.Contains("ALE0203", ids);
+    }
+
+    [Fact]
+    public void Ale0204FilterHasNoPublicParameterlessCtorWithoutServiceResolverEmitsDiagnostic()
+    {
+        var ids = GetDiagnosticIds(
+            """
+            namespace Test;
+            using System.Threading.Tasks;
+            using AmazonLambdaExtension.Annotations;
+            using AmazonLambdaExtension.APIGateway;
+            using AmazonLambdaExtension.Filters;
+            public sealed class MyFilter : ILambdaFilter
+            {
+                public MyFilter(int x) { }
+                public ValueTask InvokeAsync(LambdaInvocationContext ctx, LambdaFilterDelegate next) => next(ctx);
+            }
+            [Lambda]
+            [Filter<MyFilter>]
+            public sealed partial class Function
+            {
+                [HttpApi(LambdaHttpMethod.Get, "/a")]
+                public IHttpResult Handle() => HttpResults.Ok();
+            }
+            """);
+        Assert.Contains("ALE0204", ids);
+    }
+
+    [Fact]
+    public void Ale0204InternalFilterWithAccessibleCtorEmitsNoDiagnostic()
+    {
+        var ids = GetDiagnosticIds(
+            """
+            namespace Test;
+            using System.Threading.Tasks;
+            using AmazonLambdaExtension.Annotations;
+            using AmazonLambdaExtension.APIGateway;
+            using AmazonLambdaExtension.Filters;
+            internal sealed class InternalFilter : ILambdaFilter
+            {
+                public ValueTask InvokeAsync(LambdaInvocationContext ctx, LambdaFilterDelegate next) => next(ctx);
+            }
+            [Lambda]
+            [Filter<InternalFilter>]
+            public sealed partial class Function
+            {
+                [HttpApi(LambdaHttpMethod.Get, "/a")]
+                public IHttpResult Handle() => HttpResults.Ok();
+            }
+            """);
+        Assert.DoesNotContain("ALE0204", ids);
     }
 
     // ------------------------------------------------------------
@@ -435,9 +435,9 @@ public class DiagnosticTests
     // ------------------------------------------------------------
 
     [Fact]
-    public void Ale0301MultipleHandlerAttributesEmitsDiagnostic()
+    public void Ale0301StaticHandlerEmitsDiagnostic()
     {
-        var ids = GetDiagnosticIds(
+        var ids = CompilationHelper.GetProblemIds(
             """
             namespace Test;
             using AmazonLambdaExtension.Annotations;
@@ -446,128 +446,16 @@ public class DiagnosticTests
             public sealed partial class Function
             {
                 [HttpApi(LambdaHttpMethod.Get, "/a")]
-                [Event]
-                public void Handle() { }
+                public static IHttpResult Handle() => HttpResults.Ok();
+
+                public static string Format(int value) => $"{value}";
             }
             """);
-        Assert.Contains("ALE0301", ids);
+        Assert.Equal(["ALE0301"], ids);
     }
 
     [Fact]
-    public void Ale0302GenericHandlerEmitsDiagnostic()
-    {
-        var ids = GetDiagnosticIds(
-            """
-            namespace Test;
-            using AmazonLambdaExtension.Annotations;
-            public sealed class MyEvent { }
-            [Lambda]
-            public sealed partial class Function
-            {
-                [Event]
-                public void Handle<T>(MyEvent ev) { }
-            }
-            """);
-        Assert.Equal(["ALE0302"], ids);
-    }
-
-    [Fact]
-    public void Ale0303EventHandlerHasNoPayloadEmitsDiagnostic()
-    {
-        var ids = GetDiagnosticIds(
-            """
-            namespace Test;
-            using AmazonLambdaExtension.Annotations;
-            using Amazon.Lambda.Core;
-            [Lambda]
-            public sealed partial class Function
-            {
-                [Event]
-                public void Handle(ILambdaContext context) { }
-            }
-            """);
-        Assert.Contains("ALE0303", ids);
-    }
-
-    [Fact]
-    public void Ale0303EventHandlerHasSinglePayloadEmitsNoDiagnostic()
-    {
-        var ids = GetDiagnosticIds(
-            """
-            namespace Test;
-            using AmazonLambdaExtension.Annotations;
-            using Amazon.Lambda.Core;
-            public sealed class MyEvent { }
-            [Lambda]
-            public sealed partial class Function
-            {
-                [Event]
-                public void Handle(MyEvent ev, ILambdaContext context) { }
-            }
-            """);
-        Assert.DoesNotContain("ALE0303", ids);
-        Assert.DoesNotContain("ALE0304", ids);
-    }
-
-    [Fact]
-    public void Ale0304EventHandlerHasMultiplePayloadsEmitsDiagnostic()
-    {
-        var ids = GetDiagnosticIds(
-            """
-            namespace Test;
-            using AmazonLambdaExtension.Annotations;
-            public sealed class EventA { }
-            public sealed class EventB { }
-            [Lambda]
-            public sealed partial class Function
-            {
-                [Event]
-                public void Handle(EventA a, EventB b) { }
-            }
-            """);
-        Assert.Contains("ALE0304", ids);
-    }
-
-    [Fact]
-    public void Ale0305AuthorizerInvalidReturnTypeEmitsDiagnostic()
-    {
-        var ids = GetDiagnosticIds(
-            """
-            namespace Test;
-            using AmazonLambdaExtension.Annotations;
-            [Lambda]
-            public sealed partial class Function
-            {
-                [HttpApiAuthorizer]
-                public void Authorize() { }
-            }
-            """);
-        Assert.Contains("ALE0305", ids);
-    }
-
-    [Fact]
-    public void Ale0306HandlerIsOverloadedEmitsDiagnostic()
-    {
-        var ids = GetDiagnosticIds(
-            """
-            namespace Test;
-            using AmazonLambdaExtension.Annotations;
-            using AmazonLambdaExtension.APIGateway;
-            [Lambda]
-            public sealed partial class Function
-            {
-                [HttpApi(LambdaHttpMethod.Get, "/a")]
-                public IHttpResult Get(int id) => HttpResults.Ok();
-
-                [HttpApi(LambdaHttpMethod.Get, "/b")]
-                public IHttpResult Get(string id) => HttpResults.Ok();
-            }
-            """);
-        Assert.Contains("ALE0306", ids);
-    }
-
-    [Fact]
-    public void Ale0307NoHandlerAttributeEmitsDiagnostic()
+    public void Ale0302NoHandlerAttributeEmitsDiagnostic()
     {
         // Arrange
         const string source =
@@ -596,11 +484,30 @@ public class DiagnosticTests
         var diagnostics = CompilationHelper.RunGenerator(source).Diagnostics;
 
         // Assert
-        Assert.Contains(diagnostics, static x => x.Id == "ALE0307");
+        Assert.Contains(diagnostics, static x => x.Id == "ALE0302");
     }
 
     [Fact]
-    public void Ale0308AuthorizerMethodMissingEmitsDiagnostic()
+    public void Ale0304MultipleHandlerAttributesEmitsDiagnostic()
+    {
+        var ids = GetDiagnosticIds(
+            """
+            namespace Test;
+            using AmazonLambdaExtension.Annotations;
+            using AmazonLambdaExtension.APIGateway;
+            [Lambda]
+            public sealed partial class Function
+            {
+                [HttpApi(LambdaHttpMethod.Get, "/a")]
+                [Event]
+                public void Handle() { }
+            }
+            """);
+        Assert.Contains("ALE0304", ids);
+    }
+
+    [Fact]
+    public void Ale0305AuthorizerMethodMissingEmitsDiagnostic()
     {
         var ids = GetDiagnosticIds(
             """
@@ -614,27 +521,99 @@ public class DiagnosticTests
                 public IHttpResult Handle() => HttpResults.Ok();
             }
             """);
+        Assert.Contains("ALE0305", ids);
+    }
+
+    [Fact]
+    public void Ale0306GenericHandlerEmitsDiagnostic()
+    {
+        var ids = GetDiagnosticIds(
+            """
+            namespace Test;
+            using AmazonLambdaExtension.Annotations;
+            public sealed class MyEvent { }
+            [Lambda]
+            public sealed partial class Function
+            {
+                [Event]
+                public void Handle<T>(MyEvent ev) { }
+            }
+            """);
+        Assert.Equal(["ALE0306"], ids);
+    }
+
+    [Fact]
+    public void Ale0308EventHandlerHasNoPayloadEmitsDiagnostic()
+    {
+        var ids = GetDiagnosticIds(
+            """
+            namespace Test;
+            using AmazonLambdaExtension.Annotations;
+            using Amazon.Lambda.Core;
+            [Lambda]
+            public sealed partial class Function
+            {
+                [Event]
+                public void Handle(ILambdaContext context) { }
+            }
+            """);
         Assert.Contains("ALE0308", ids);
     }
 
     [Fact]
-    public void Ale0311StaticHandlerEmitsDiagnostic()
+    public void Ale0308EventHandlerHasSinglePayloadEmitsNoDiagnostic()
     {
-        var ids = CompilationHelper.GetProblemIds(
+        var ids = GetDiagnosticIds(
             """
             namespace Test;
             using AmazonLambdaExtension.Annotations;
-            using AmazonLambdaExtension.APIGateway;
+            using Amazon.Lambda.Core;
+            public sealed class MyEvent { }
             [Lambda]
             public sealed partial class Function
             {
-                [HttpApi(LambdaHttpMethod.Get, "/a")]
-                public static IHttpResult Handle() => HttpResults.Ok();
-
-                public static string Format(int value) => $"{value}";
+                [Event]
+                public void Handle(MyEvent ev, ILambdaContext context) { }
             }
             """);
-        Assert.Equal(["ALE0311"], ids);
+        Assert.DoesNotContain("ALE0308", ids);
+        Assert.DoesNotContain("ALE0309", ids);
+    }
+
+    [Fact]
+    public void Ale0309EventHandlerHasMultiplePayloadsEmitsDiagnostic()
+    {
+        var ids = GetDiagnosticIds(
+            """
+            namespace Test;
+            using AmazonLambdaExtension.Annotations;
+            public sealed class EventA { }
+            public sealed class EventB { }
+            [Lambda]
+            public sealed partial class Function
+            {
+                [Event]
+                public void Handle(EventA a, EventB b) { }
+            }
+            """);
+        Assert.Contains("ALE0309", ids);
+    }
+
+    [Fact]
+    public void Ale0310AuthorizerInvalidReturnTypeEmitsDiagnostic()
+    {
+        var ids = GetDiagnosticIds(
+            """
+            namespace Test;
+            using AmazonLambdaExtension.Annotations;
+            [Lambda]
+            public sealed partial class Function
+            {
+                [HttpApiAuthorizer]
+                public void Authorize() { }
+            }
+            """);
+        Assert.Contains("ALE0310", ids);
     }
 
     [Theory]
@@ -646,7 +625,7 @@ public class DiagnosticTests
     [InlineData("internal", "private void Handle(Nested ev) { }", true)]
     [InlineData("internal", "public void Handle(Hidden ev) { }", false)]
     [InlineData("public", "public void Handle(System.Collections.Generic.Dictionary<string, int?[]>? ev) { }", false)]
-    public void Ale0312LessAccessibleEventTypeEmitsDiagnostic(string accessibility, string method, bool expected)
+    public void Ale0311LessAccessibleEventTypeEmitsDiagnostic(string accessibility, string method, bool expected)
     {
         var ids = CompilationHelper.GetProblemIds(
             $$"""
@@ -667,11 +646,11 @@ public class DiagnosticTests
                 {{method}}
             }
             """);
-        Assert.Equal(expected ? ["ALE0312"] : [], ids);
+        Assert.Equal(expected ? ["ALE0311"] : [], ids);
     }
 
     [Fact]
-    public void Ale0312PrivateTypesInsideHttpHandlerEmitNoDiagnostic()
+    public void Ale0311PrivateTypesInsideHttpHandlerEmitNoDiagnostic()
     {
         var ids = CompilationHelper.GetProblemIds(
             """
@@ -689,12 +668,33 @@ public class DiagnosticTests
         Assert.Empty(ids);
     }
 
+    [Fact]
+    public void Ale0312HandlerIsOverloadedEmitsDiagnostic()
+    {
+        var ids = GetDiagnosticIds(
+            """
+            namespace Test;
+            using AmazonLambdaExtension.Annotations;
+            using AmazonLambdaExtension.APIGateway;
+            [Lambda]
+            public sealed partial class Function
+            {
+                [HttpApi(LambdaHttpMethod.Get, "/a")]
+                public IHttpResult Get(int id) => HttpResults.Ok();
+
+                [HttpApi(LambdaHttpMethod.Get, "/b")]
+                public IHttpResult Get(string id) => HttpResults.Ok();
+            }
+            """);
+        Assert.Contains("ALE0312", ids);
+    }
+
     // ------------------------------------------------------------
     // Parameter (04xx)
     // ------------------------------------------------------------
 
     [Fact]
-    public void Ale0401MultipleBindingAttributesEmitsDiagnostic()
+    public void Ale0402MultipleBindingAttributesEmitsDiagnostic()
     {
         var ids = GetDiagnosticIds(
             """
@@ -708,11 +708,11 @@ public class DiagnosticTests
                 public IHttpResult Handle([FromQuery][FromRoute] string id) => HttpResults.Ok();
             }
             """);
-        Assert.Contains("ALE0401", ids);
+        Assert.Contains("ALE0402", ids);
     }
 
     [Fact]
-    public void Ale0402FromBodyOnEventHandlerEmitsDiagnostic()
+    public void Ale0404FromBodyOnEventHandlerEmitsDiagnostic()
     {
         var ids = GetDiagnosticIds(
             """
@@ -725,13 +725,13 @@ public class DiagnosticTests
                 public void Handle([FromBody] string body) { }
             }
             """);
-        Assert.Contains("ALE0402", ids);
+        Assert.Contains("ALE0404", ids);
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("APIGatewayHttpApiV2ProxyRequest request, ")]
-    public void Ale0402FromBodyOnAuthorizerEmitsDiagnostic(string request)
+    public void Ale0404FromBodyOnAuthorizerEmitsDiagnostic(string request)
     {
         var source = $$"""
             namespace Test;
@@ -746,11 +746,11 @@ public class DiagnosticTests
             }
             """;
 
-        Assert.Equal(["ALE0402"], CompilationHelper.GetProblemIds(source));
+        Assert.Equal(["ALE0404"], CompilationHelper.GetProblemIds(source));
     }
 
     [Fact]
-    public void Ale0403InvalidBindingOnEventHandlerEmitsDiagnostic()
+    public void Ale0405InvalidBindingOnEventHandlerEmitsDiagnostic()
     {
         var ids = GetDiagnosticIds(
             """
@@ -763,13 +763,13 @@ public class DiagnosticTests
                 public void Handle([FromQuery] int value) { }
             }
             """);
-        Assert.Contains("ALE0403", ids);
+        Assert.Contains("ALE0405", ids);
     }
 
     [Theory]
     [InlineData("[Event]", "public void Handle(SQSEvent ev, ClaimsPrincipal user) { }")]
     [InlineData("[HttpApiAuthorizer]", "public IAuthorizerResult Authorize(ClaimsPrincipal user) => AuthorizerResults.Allow();")]
-    public void Ale0404ClaimsPrincipalOutsideHttpHandlerEmitsDiagnostic(string attribute, string method)
+    public void Ale0406ClaimsPrincipalOutsideHttpHandlerEmitsDiagnostic(string attribute, string method)
     {
         var ids = GetDiagnosticIds(
             $$"""
@@ -785,13 +785,13 @@ public class DiagnosticTests
                 {{method}}
             }
             """);
-        Assert.Equal(["ALE0404"], ids);
+        Assert.Equal(["ALE0406"], ids);
     }
 
     [Theory]
     [InlineData("[HttpApi(LambdaHttpMethod.Get, \"/a\")]")]
     [InlineData("[FunctionUrl]")]
-    public void Ale0404ClaimsPrincipalOnHttpHandlerEmitsNoDiagnostic(string attribute)
+    public void Ale0406ClaimsPrincipalOnHttpHandlerEmitsNoDiagnostic(string attribute)
     {
         var source =
             $$"""
@@ -811,7 +811,7 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void Ale0405FromCookieOnAuthorizerEmitsDiagnostic()
+    public void Ale0407FromCookieOnAuthorizerEmitsDiagnostic()
     {
         var ids = GetDiagnosticIds(
             """
@@ -825,11 +825,11 @@ public class DiagnosticTests
                 public IAuthorizerResult Authorize([FromCookie("rt")] string? token) => AuthorizerResults.Allow();
             }
             """);
-        Assert.Contains("ALE0405", ids);
+        Assert.Contains("ALE0407", ids);
     }
 
     [Fact]
-    public void Ale0405FromCookieOnFunctionUrlEmitsNoDiagnostic()
+    public void Ale0407FromCookieOnFunctionUrlEmitsNoDiagnostic()
     {
         var source =
             """
@@ -848,7 +848,7 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void Ale0406UnsupportedBindingTypeEmitsDiagnostic()
+    public void Ale0409UnsupportedBindingTypeEmitsDiagnostic()
     {
         var ids = GetDiagnosticIds(
             """
@@ -863,11 +863,11 @@ public class DiagnosticTests
                 public IHttpResult Handle([FromQuery] Input input) => HttpResults.Ok();
             }
             """);
-        Assert.Contains("ALE0406", ids);
+        Assert.Contains("ALE0409", ids);
     }
 
     [Fact]
-    public void Ale0406FromAuthorizerArrayEmitsDiagnostic()
+    public void Ale0409FromAuthorizerArrayEmitsDiagnostic()
     {
         var ids = GetDiagnosticIds(
             """
@@ -881,11 +881,11 @@ public class DiagnosticTests
                 public IHttpResult Get([FromAuthorizer("ids")] int[] ids) => HttpResults.Ok();
             }
             """);
-        Assert.Equal(["ALE0406"], ids);
+        Assert.Equal(["ALE0409"], ids);
     }
 
     [Fact]
-    public void Ale0406FromCookieArrayEmitsDiagnostic()
+    public void Ale0409FromCookieArrayEmitsDiagnostic()
     {
         var ids = GetDiagnosticIds(
             """
@@ -899,7 +899,7 @@ public class DiagnosticTests
                 public IHttpResult Get([FromCookie("roles")] string[] roles) => HttpResults.Ok();
             }
             """);
-        Assert.Contains("ALE0406", ids);
+        Assert.Contains("ALE0409", ids);
     }
 
     [Theory]
@@ -909,7 +909,7 @@ public class DiagnosticTests
     [InlineData("/a", "[FromHeader(\"x-ids\")] int[,] ids")]
     [InlineData("/a/{ids}", "[FromRoute] int[][] ids")]
     [InlineData("/a/{ids}", "[FromRoute] int[,] ids")]
-    public void Ale0406JaggedOrMultidimensionalArrayEmitsDiagnostic(string route, string parameter)
+    public void Ale0409JaggedOrMultidimensionalArrayEmitsDiagnostic(string route, string parameter)
     {
         var source =
             $$"""
@@ -924,11 +924,11 @@ public class DiagnosticTests
             }
             """;
 
-        Assert.Equal(["ALE0406"], CompilationHelper.GetProblemIds(source));
+        Assert.Equal(["ALE0409"], CompilationHelper.GetProblemIds(source));
     }
 
     [Fact]
-    public void Ale0407FromAuthorizerOutsideHttpApiEmitsDiagnostic()
+    public void Ale0408FromAuthorizerOutsideHttpApiEmitsDiagnostic()
     {
         var ids = GetDiagnosticIds(
             """
@@ -941,7 +941,7 @@ public class DiagnosticTests
                 public string Handle([FromAuthorizer("role")] string role) => role;
             }
             """);
-        Assert.Contains("ALE0407", ids);
+        Assert.Contains("ALE0408", ids);
     }
 
     [Theory]
@@ -949,7 +949,7 @@ public class DiagnosticTests
     [InlineData("/items/{id}", "[FromRoute] int Id")]
     [InlineData("/items/{id}/{name}", "[FromRoute] int id")]
     [InlineData("/files/{proxy+}", "[FromQuery] string proxy")]
-    public void Ale0410RouteVariableIsNotBoundEmitsDiagnostic(string route, string parameter)
+    public void Ale0411RouteVariableIsNotBoundEmitsDiagnostic(string route, string parameter)
     {
         var source =
             $$"""
@@ -964,7 +964,7 @@ public class DiagnosticTests
             }
             """;
 
-        Assert.Equal(["ALE0410"], CompilationHelper.GetProblemIds(source));
+        Assert.Equal(["ALE0411"], CompilationHelper.GetProblemIds(source));
     }
 
     [Theory]
@@ -972,7 +972,7 @@ public class DiagnosticTests
     [InlineData("/items/{id}/{name}", "[FromRoute] int id, [FromRoute] string name")]
     [InlineData("/files/{proxy+}", "[FromRoute] string proxy")]
     [InlineData("/items", "")]
-    public void Ale0410RouteVariableIsBoundEmitsNoDiagnostic(string route, string parameter)
+    public void Ale0411RouteVariableIsBoundEmitsNoDiagnostic(string route, string parameter)
     {
         var source =
             $$"""
@@ -991,7 +991,7 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void Ale0410RouteVariableBoundWithNameEmitsNoDiagnostic()
+    public void Ale0411RouteVariableBoundWithNameEmitsNoDiagnostic()
     {
         const string source =
             """
@@ -1010,7 +1010,7 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void Ale0410CanBeSuppressedAtHandler()
+    public void Ale0411CanBeSuppressedAtHandler()
     {
         const string source =
             """
@@ -1021,10 +1021,10 @@ public class DiagnosticTests
             [Lambda]
             public sealed partial class Function
             {
-            #pragma warning disable ALE0410
+            #pragma warning disable ALE0411
                 [HttpApi(LambdaHttpMethod.Get, "/files/{proxy+}")]
                 public IHttpResult Get(APIGatewayHttpApiV2ProxyRequest request) => HttpResults.Ok();
-            #pragma warning restore ALE0410
+            #pragma warning restore ALE0411
             }
             """;
 
@@ -1039,7 +1039,7 @@ public class DiagnosticTests
     [InlineData("""[HttpApi(LambdaHttpMethod.Get, "/a")] public IHttpResult Handle(APIGatewayHttpApiV2ProxyRequest? request) => HttpResults.Ok();""", false)]
     [InlineData("[HttpApiAuthorizer] public IAuthorizerResult Handle(APIGatewayHttpApiV2ProxyRequest request) => AuthorizerResults.Allow();", false)]
     [InlineData("[HttpApiAuthorizer] public IAuthorizerResult Handle(APIGatewayCustomAuthorizerV2Request request) => AuthorizerResults.Allow();", false)]
-    public void Ale0406UnsupportedRequestTypeEmitsDiagnostic(string method, bool expected)
+    public void Ale0409UnsupportedRequestTypeEmitsDiagnostic(string method, bool expected)
     {
         var ids = CompilationHelper.GetProblemIds(
             $$"""
@@ -1056,7 +1056,7 @@ public class DiagnosticTests
                 {{method}}
             }
             """);
-        Assert.Equal(expected ? ["ALE0406"] : [], ids);
+        Assert.Equal(expected ? ["ALE0409"] : [], ids);
     }
 
     [Theory]
@@ -1064,7 +1064,7 @@ public class DiagnosticTests
     [InlineData("[FromQuery] ref readonly int value", true)]
     [InlineData("[FromBody] ref string value", true)]
     [InlineData("[FromQuery] in int value", false)]
-    public void Ale0411ByReferenceParameterEmitsDiagnostic(string parameter, bool expected)
+    public void Ale0403ByReferenceParameterEmitsDiagnostic(string parameter, bool expected)
     {
         var ids = CompilationHelper.GetProblemIds(
             $$"""
@@ -1078,7 +1078,7 @@ public class DiagnosticTests
                 public IHttpResult Handle({{parameter}}) => HttpResults.Ok();
             }
             """);
-        Assert.Equal(expected ? ["ALE0411"] : [], ids);
+        Assert.Equal(expected ? ["ALE0403"] : [], ids);
     }
 
     // ------------------------------------------------------------
