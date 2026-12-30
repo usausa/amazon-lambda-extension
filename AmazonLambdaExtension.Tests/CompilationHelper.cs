@@ -62,7 +62,7 @@ internal static class CompilationHelper
             .Select(static x => MetadataReference.CreateFromFile(x));
         var compilation = CSharpCompilation.Create(
             "TestAssembly",
-            [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Preview))],
+            [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp14))],
             references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         Assert.Null(compilation.GetTypeByMetadataName(typeof(LambdaBootstrapBuilder).FullName!));
@@ -98,6 +98,12 @@ internal static class CompilationHelper
         return (Task<TResponse>)method.Invoke(null, [request, new TestLambdaContext()])!;
     }
 
+    public static Task InvokeAsync(Assembly assembly, string handler, object request, ICollection<string> logs)
+    {
+        var method = assembly.GetType("Test.Function", throwOnError: true)!.GetMethod(handler)!;
+        return (Task)method.Invoke(null, [request, new TestLambdaContext(logs)])!;
+    }
+
     public static void AssertNoGeneratorErrors(GeneratorResult result)
     {
         var errors = result.Diagnostics
@@ -117,7 +123,10 @@ internal static class CompilationHelper
     public static IncrementalRunResult RunIncremental(string source, string addedSource) =>
         Runner.WithTracking().RunIncremental(source, addedSource);
 
-    private sealed class TestLambdaContext : ILambdaContext
+    public static IncrementalRunResult RunEntryPointIncremental(string source, string addedSource) =>
+        EntryPointRunner.WithTracking().RunIncremental(source, addedSource);
+
+    private sealed class TestLambdaContext(ICollection<string>? logs = null) : ILambdaContext
     {
         public string AwsRequestId => "request";
 
@@ -131,7 +140,7 @@ internal static class CompilationHelper
 
         public string InvokedFunctionArn => "arn";
 
-        public ILambdaLogger Logger { get; } = new TestLambdaLogger();
+        public ILambdaLogger Logger { get; } = new TestLambdaLogger(logs);
 
         public string LogGroupName => "group";
 
@@ -142,14 +151,10 @@ internal static class CompilationHelper
         public TimeSpan RemainingTime => TimeSpan.FromMinutes(1);
     }
 
-    private sealed class TestLambdaLogger : ILambdaLogger
+    private sealed class TestLambdaLogger(ICollection<string>? logs) : ILambdaLogger
     {
-        public void Log(string message)
-        {
-        }
+        public void Log(string message) => logs?.Add(message);
 
-        public void LogLine(string message)
-        {
-        }
+        public void LogLine(string message) => logs?.Add(message);
     }
 }

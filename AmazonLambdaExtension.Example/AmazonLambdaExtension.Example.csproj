@@ -14,10 +14,6 @@
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
 
-  <PropertyGroup>
-    <AmazonLambdaExtensioneneratorValue>test</AmazonLambdaExtensioneneratorValue>
-  </PropertyGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\AmazonLambdaExtension.Generator\AmazonLambdaExtension.Generator.csproj" OutputItemType="analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\AmazonLambdaExtension\AmazonLambdaExtension.csproj" />

@@ -67,7 +67,7 @@ internal static class Diagnostics
     public static DiagnosticDescriptor InvalidServiceResolverType { get; } = new(
         id: "ALE0102",
         title: "Invalid ServiceResolver type",
-        messageFormat: "[ServiceResolver] type has no ConfigureServices. type=[{0}]",
+        messageFormat: "[ServiceResolver] type has no accessible ConfigureServices. type=[{0}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -124,6 +124,15 @@ internal static class Diagnostics
         id: "ALE0203",
         title: "Invalid filter constructor",
         messageFormat: "Filter has no parameterless constructor (with [SetsRequiredMembers] when it has required members). type=[{0}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
+    public static DiagnosticDescriptor FileLocalFilter { get; } = new(
+        id: "ALE0204",
+        title: "Filter must not be file-local",
+        messageFormat: "Filter type is file-local, and the generated code cannot use it. type=[{0}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -209,6 +218,23 @@ internal static class Diagnostics
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
+    public static DiagnosticDescriptor StaticHandler { get; } = new(
+        id: "ALE0311",
+        title: "Handler is static",
+        messageFormat: "Static handler is not generated. handler=[{0}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public static DiagnosticDescriptor InaccessibleEventType { get; } = new(
+        id: "ALE0312",
+        title: "Event type is less accessible",
+        messageFormat: "Payload or result type is less accessible than the class. handler=[{0}], type=[{1}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
     // Parameter (04xx)
 
     public static DiagnosticDescriptor MultipleBindingAttributes { get; } = new(
@@ -280,6 +306,15 @@ internal static class Diagnostics
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
+
+    public static DiagnosticDescriptor ByReferenceParameter { get; } = new(
+        id: "ALE0411",
+        title: "Parameter is passed by reference",
+        messageFormat: "Parameter must not be ref, out, or ref readonly. handler=[{0}], parameter=[{1}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
 
     // Generation (05xx)
 

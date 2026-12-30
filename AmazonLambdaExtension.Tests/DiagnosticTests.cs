@@ -279,6 +279,30 @@ public class DiagnosticTests
         Assert.Contains("ALE0105", ids);
     }
 
+    [Fact]
+    public void Ale0102FileLocalServiceResolverEmitsDiagnostic()
+    {
+        var ids = CompilationHelper.GetProblemIds(
+            """
+            namespace Test;
+            using AmazonLambdaExtension.Annotations;
+            using AmazonLambdaExtension.APIGateway;
+            using Microsoft.Extensions.DependencyInjection;
+            file static class Resolver
+            {
+                public static IServiceCollection ConfigureServices() => new ServiceCollection();
+            }
+            [Lambda]
+            [ServiceResolver(typeof(Resolver))]
+            public sealed partial class Function
+            {
+                [HttpApi(LambdaHttpMethod.Get, "/a")]
+                public IHttpResult Handle() => HttpResults.Ok();
+            }
+            """);
+        Assert.Equal(["ALE0102"], ids);
+    }
+
     // ------------------------------------------------------------
     // Filter (02xx)
     // ------------------------------------------------------------
@@ -377,6 +401,33 @@ public class DiagnosticTests
             }
             """);
         Assert.DoesNotContain("ALE0203", ids);
+    }
+
+    [Fact]
+    public void Ale0204FileLocalFilterEmitsDiagnostic()
+    {
+        var ids = CompilationHelper.GetProblemIds(
+            """
+            namespace Test;
+            using System;
+            using System.Threading.Tasks;
+            using Amazon.Lambda.APIGatewayEvents;
+            using AmazonLambdaExtension.Annotations;
+            using AmazonLambdaExtension.APIGateway;
+            using AmazonLambdaExtension.Filters;
+            file sealed class FileFilter : ILambdaFilter
+            {
+                public ValueTask InvokeAsync(LambdaInvocationContext context, LambdaFilterDelegate next) => next(context);
+            }
+            [Lambda]
+            [Filter<FileFilter>]
+            public sealed partial class Function
+            {
+                [HttpApi(LambdaHttpMethod.Get, "/a")]
+                public IHttpResult Handle() => HttpResults.Ok();
+            }
+            """);
+        Assert.Equal(["ALE0204"], ids);
     }
 
     // ------------------------------------------------------------
@@ -564,6 +615,78 @@ public class DiagnosticTests
             }
             """);
         Assert.Contains("ALE0308", ids);
+    }
+
+    [Fact]
+    public void Ale0311StaticHandlerEmitsDiagnostic()
+    {
+        var ids = CompilationHelper.GetProblemIds(
+            """
+            namespace Test;
+            using AmazonLambdaExtension.Annotations;
+            using AmazonLambdaExtension.APIGateway;
+            [Lambda]
+            public sealed partial class Function
+            {
+                [HttpApi(LambdaHttpMethod.Get, "/a")]
+                public static IHttpResult Handle() => HttpResults.Ok();
+
+                public static string Format(int value) => $"{value}";
+            }
+            """);
+        Assert.Equal(["ALE0311"], ids);
+    }
+
+    [Theory]
+    [InlineData("public", "internal void Handle(Hidden ev) { }", true)]
+    [InlineData("public", "internal Hidden Handle(string ev) => new();", true)]
+    [InlineData("public", "internal Task<Hidden[]> Handle(string ev) => Task.FromResult<Hidden[]>([]);", true)]
+    [InlineData("public", "internal void Handle(System.Collections.Generic.List<Hidden> ev) { }", true)]
+    [InlineData("public", "private void Handle(Nested ev) { }", true)]
+    [InlineData("internal", "private void Handle(Nested ev) { }", true)]
+    [InlineData("internal", "public void Handle(Hidden ev) { }", false)]
+    [InlineData("public", "public void Handle(System.Collections.Generic.Dictionary<string, int?[]>? ev) { }", false)]
+    public void Ale0312LessAccessibleEventTypeEmitsDiagnostic(string accessibility, string method, bool expected)
+    {
+        var ids = CompilationHelper.GetProblemIds(
+            $$"""
+            namespace Test;
+            using System;
+            using System.Threading.Tasks;
+            using Amazon.Lambda.APIGatewayEvents;
+            using AmazonLambdaExtension.Annotations;
+            using AmazonLambdaExtension.APIGateway;
+            using AmazonLambdaExtension.Filters;
+            internal sealed class Hidden { }
+            [Lambda]
+            {{accessibility}} sealed partial class Function
+            {
+                private sealed class Nested { }
+
+                [Event]
+                {{method}}
+            }
+            """);
+        Assert.Equal(expected ? ["ALE0312"] : [], ids);
+    }
+
+    [Fact]
+    public void Ale0312PrivateTypesInsideHttpHandlerEmitNoDiagnostic()
+    {
+        var ids = CompilationHelper.GetProblemIds(
+            """
+            namespace Test;
+            using AmazonLambdaExtension.Annotations;
+            [Lambda]
+            public sealed partial class Function
+            {
+                private sealed class Nested { }
+
+                [HttpApi(LambdaHttpMethod.Post, "/a")]
+                private Nested Handle([FromBody] Nested value) => value;
+            }
+            """);
+        Assert.Empty(ids);
     }
 
     // ------------------------------------------------------------
@@ -906,6 +1029,56 @@ public class DiagnosticTests
             """;
 
         Assert.Empty(CompilationHelper.GetProblemIds(source));
+    }
+
+    [Theory]
+    [InlineData("""[HttpApi(LambdaHttpMethod.Get, "/a")] public IHttpResult Handle(APIGatewayCustomAuthorizerV2Request request) => HttpResults.Ok();""", true)]
+    [InlineData("[FunctionUrl] public IHttpResult Handle(APIGatewayCustomAuthorizerV2Request request) => HttpResults.Ok();", true)]
+    [InlineData("[HttpApiAuthorizer] public IAuthorizerResult Handle(APIGatewayHttpApiV2ProxyRequest first, APIGatewayCustomAuthorizerV2Request second) => AuthorizerResults.Allow();", true)]
+    [InlineData("[Event] public void Handle(ReadOnlySpan<byte> ev) { }", true)]
+    [InlineData("""[HttpApi(LambdaHttpMethod.Get, "/a")] public IHttpResult Handle(APIGatewayHttpApiV2ProxyRequest? request) => HttpResults.Ok();""", false)]
+    [InlineData("[HttpApiAuthorizer] public IAuthorizerResult Handle(APIGatewayHttpApiV2ProxyRequest request) => AuthorizerResults.Allow();", false)]
+    [InlineData("[HttpApiAuthorizer] public IAuthorizerResult Handle(APIGatewayCustomAuthorizerV2Request request) => AuthorizerResults.Allow();", false)]
+    public void Ale0406UnsupportedRequestTypeEmitsDiagnostic(string method, bool expected)
+    {
+        var ids = CompilationHelper.GetProblemIds(
+            $$"""
+            namespace Test;
+            using System;
+            using System.Threading.Tasks;
+            using Amazon.Lambda.APIGatewayEvents;
+            using AmazonLambdaExtension.Annotations;
+            using AmazonLambdaExtension.APIGateway;
+            using AmazonLambdaExtension.Filters;
+            [Lambda]
+            public sealed partial class Function
+            {
+                {{method}}
+            }
+            """);
+        Assert.Equal(expected ? ["ALE0406"] : [], ids);
+    }
+
+    [Theory]
+    [InlineData("[FromQuery] ref int value", true)]
+    [InlineData("[FromQuery] ref readonly int value", true)]
+    [InlineData("[FromBody] ref string value", true)]
+    [InlineData("[FromQuery] in int value", false)]
+    public void Ale0411ByReferenceParameterEmitsDiagnostic(string parameter, bool expected)
+    {
+        var ids = CompilationHelper.GetProblemIds(
+            $$"""
+            namespace Test;
+            using AmazonLambdaExtension.Annotations;
+            using AmazonLambdaExtension.APIGateway;
+            [Lambda]
+            public sealed partial class Function
+            {
+                [HttpApi(LambdaHttpMethod.Post, "/a")]
+                public IHttpResult Handle({{parameter}}) => HttpResults.Ok();
+            }
+            """);
+        Assert.Equal(expected ? ["ALE0411"] : [], ids);
     }
 
     // ------------------------------------------------------------

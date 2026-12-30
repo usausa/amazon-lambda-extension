@@ -3,7 +3,6 @@ namespace AmazonLambdaExtension.Generator;
 using AmazonLambdaExtension.Generator.Models;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
 
 using SourceGenerateHelper;
 
@@ -15,15 +14,32 @@ internal static class EntryPointModelBuilder
     private const string ILambdaSerializerFullName = "Amazon.Lambda.Core.ILambdaSerializer";
     // ReSharper restore InconsistentNaming
 
-    public static Result<EntryPointModel> BuildEntryPointModel(GeneratorAttributeSyntaxContext context, AnalyzerConfigOptions options)
+    public static EntryPointCandidate BuildCandidate(GeneratorAttributeSyntaxContext context)
     {
-        // フェーズ1: 対象アセンブリと診断バッファを初期化
-        // Phase 1: Initialize the target assembly and the diagnostic buffer
+        // フェーズ1: 対象アセンブリと位置を取り出す
+        // Phase 1: Extract the target assembly and the location
         var compilation = context.SemanticModel.Compilation;
         var assemblyName = compilation.AssemblyName ?? string.Empty;
         var location = context.Attributes.Length > 0
             ? context.Attributes[0].ApplicationSyntaxReference?.GetSyntax().GetLocation()
             : null;
+
+        // Native AOT で発行するときは、実行ファイルでないと bootstrap ができない（ライブラリのままだと、警告なしにネイティブのライブラリになる）
+        // When publishing with Native AOT, only an executable produces the bootstrap (a library silently becomes a native library)
+        var notExecutable = compilation.Options.OutputKind is not (OutputKind.ConsoleApplication or OutputKind.WindowsApplication)
+            ? new DiagnosticInfo(Diagnostics.EntryPointNotExecutable, location, assemblyName)
+            : null;
+
+        return new EntryPointCandidate(BuildEntryPointModel(compilation, assemblyName, location), notExecutable);
+    }
+
+    public static Result<EntryPointModel> ApplyPublishAot(EntryPointCandidate candidate, bool publishAot) =>
+        publishAot && (candidate.NotExecutable is not null)
+            ? Results.Errors<EntryPointModel>(candidate.Result.Diagnostics.Append(candidate.NotExecutable))
+            : candidate.Result;
+
+    private static Result<EntryPointModel> BuildEntryPointModel(Compilation compilation, string assemblyName, Location? location)
+    {
         var diagnostics = new List<DiagnosticInfo>();
 
         // フェーズ2: 生成する Main が呼ぶ LambdaBootstrapBuilder を参照できるかを検証
@@ -31,14 +47,6 @@ internal static class EntryPointModelBuilder
         if (compilation.GetTypeByMetadataName(LambdaBootstrapBuilderFullName) is null)
         {
             diagnostics.Add(new DiagnosticInfo(Diagnostics.MissingRuntimeSupport, location, assemblyName));
-        }
-
-        // フェーズ2b: Native AOT で発行するときは、実行ファイルでないと bootstrap ができない（ライブラリのままだと、警告なしにネイティブのライブラリになる）
-        // Phase 2b: When publishing with Native AOT, only an executable produces the bootstrap (a library silently becomes a native library)
-        if (options.TryGetBuildProperty<bool>("PublishAot", out var publishAot) && publishAot &&
-            (compilation.Options.OutputKind is not (OutputKind.ConsoleApplication or OutputKind.WindowsApplication)))
-        {
-            diagnostics.Add(new DiagnosticInfo(Diagnostics.EntryPointNotExecutable, location, assemblyName));
         }
 
         // フェーズ3: アセンブリの [LambdaSerializer] からランタイムのシリアライザー型を取り出す

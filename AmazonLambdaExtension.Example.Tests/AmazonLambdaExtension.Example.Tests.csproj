@@ -28,4 +28,8 @@
     <ProjectReference Include="..\AmazonLambdaExtension.Example\AmazonLambdaExtension.Example.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\AmazonLambdaExtension.Example\serverless.template" Link="serverless.template" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

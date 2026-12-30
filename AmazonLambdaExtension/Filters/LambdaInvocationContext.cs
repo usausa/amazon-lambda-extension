@@ -12,7 +12,11 @@ public sealed class LambdaInvocationContext
 
     public ILambdaContext LambdaContext { get; init; } = default!;
 
-    public IServiceProvider ServiceProvider { get; init; } = default!;
+    public IServiceProvider ServiceProvider
+    {
+        get => field ?? throw new InvalidOperationException("ServiceProvider needs [ServiceResolver] on the [Lambda] class.");
+        init;
+    }
 
     public CancellationToken CancellationToken { get; init; }
 

@@ -12,5 +12,8 @@ public enum BindingErrorKind
     MissingBody,
 
     // The body failed IRequestValidator
-    ValidationFailed
+    ValidationFailed,
+
+    // The value of a required parameter is missing
+    MissingValue
 }

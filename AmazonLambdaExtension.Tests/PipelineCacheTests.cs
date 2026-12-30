@@ -22,6 +22,25 @@ public sealed class PipelineCacheTests
         }
         """;
 
+    private const string EntryPointSource =
+        """
+        using AmazonLambdaExtension.Annotations;
+
+        [assembly: LambdaEntryPoint]
+        [assembly: Amazon.Lambda.Core.LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
+
+        namespace Test;
+
+        [Lambda]
+        public sealed partial class Function
+        {
+            [Event]
+            public void Handle(string ev)
+            {
+            }
+        }
+        """;
+
     private const string UnrelatedSource =
         """
         namespace Other;
@@ -58,6 +77,18 @@ public sealed class PipelineCacheTests
         // Assert
         Assert.Equal(result.FirstGeneratedText, result.SecondGeneratedText);
         Assert.NotEmpty(result.OutputReasons);
+        Assert.DoesNotContain(result.OutputReasons, static x => x.IsChanged());
+    }
+
+    [Fact]
+    public void UnrelatedEditKeepsEntryPointCached()
+    {
+        // Arrange & Act
+        var result = CompilationHelper.RunEntryPointIncremental(EntryPointSource, UnrelatedSource);
+
+        // Assert
+        Assert.Contains("LambdaBootstrapBuilder", result.FirstGeneratedText, StringComparison.Ordinal);
+        Assert.Equal(result.FirstGeneratedText, result.SecondGeneratedText);
         Assert.DoesNotContain(result.OutputReasons, static x => x.IsChanged());
     }
 

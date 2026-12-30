@@ -200,17 +200,13 @@ public sealed class BindingErrorTests
     {
         var assembly = CompilationHelper.LoadAssembly(Head + Resolver(registerFactory: true) + Authorizer(attributes));
 
-        Assert.True(await IsAuthorizedAsync(assembly, new APIGatewayCustomAuthorizerV2Request
-        {
-            QueryStringParameters = new Dictionary<string, string> { ["page"] = "1", ["size"] = "2", ["ids"] = "1,2" },
-            Headers = new Dictionary<string, string> { ["x-n"] = "3" },
-            PathParameters = new Dictionary<string, string> { ["id"] = "4" }
-        }));
-        Assert.False(await IsAuthorizedAsync(assembly, new APIGatewayCustomAuthorizerV2Request { QueryStringParameters = new Dictionary<string, string> { ["page"] = "x" } }));
-        Assert.False(await IsAuthorizedAsync(assembly, new APIGatewayCustomAuthorizerV2Request { QueryStringParameters = new Dictionary<string, string> { ["size"] = "x" } }));
-        Assert.False(await IsAuthorizedAsync(assembly, new APIGatewayCustomAuthorizerV2Request { QueryStringParameters = new Dictionary<string, string> { ["ids"] = "1,x" } }));
-        Assert.False(await IsAuthorizedAsync(assembly, new APIGatewayCustomAuthorizerV2Request { Headers = new Dictionary<string, string> { ["x-n"] = "x" } }));
-        Assert.False(await IsAuthorizedAsync(assembly, new APIGatewayCustomAuthorizerV2Request { PathParameters = new Dictionary<string, string> { ["id"] = "x" } }));
+        Assert.True(await IsAuthorizedAsync(assembly, AuthorizerRequest()));
+        Assert.False(await IsAuthorizedAsync(assembly, AuthorizerRequest(page: "x")));
+        Assert.False(await IsAuthorizedAsync(assembly, AuthorizerRequest(size: "x")));
+        Assert.False(await IsAuthorizedAsync(assembly, AuthorizerRequest(ids: "1,x")));
+        Assert.False(await IsAuthorizedAsync(assembly, AuthorizerRequest(n: "x")));
+        Assert.False(await IsAuthorizedAsync(assembly, AuthorizerRequest(id: "x")));
+        Assert.False(await IsAuthorizedAsync(assembly, new APIGatewayCustomAuthorizerV2Request()));
 
         var allow = await CompilationHelper.InvokeAuthorizerAsync<APIGatewayCustomAuthorizerV2IamResponse>(assembly, "Iam_Handler", new APIGatewayCustomAuthorizerV2Request { QueryStringParameters = new Dictionary<string, string> { ["page"] = "1" } });
         Assert.Equal("Allow", Assert.Single(allow.PolicyDocument.Statement).Effect);
@@ -228,6 +224,14 @@ public sealed class BindingErrorTests
         Assert.Equal(422, response.StatusCode);
         Assert.Equal(expected, response.Body);
     }
+
+    private static APIGatewayCustomAuthorizerV2Request AuthorizerRequest(string page = "1", string size = "2", string ids = "1,2", string n = "3", string id = "4") =>
+        new()
+        {
+            QueryStringParameters = new Dictionary<string, string> { ["page"] = page, ["size"] = size, ["ids"] = ids },
+            Headers = new Dictionary<string, string> { ["x-n"] = n },
+            PathParameters = new Dictionary<string, string> { ["id"] = id }
+        };
 
     private static async Task<bool> IsAuthorizedAsync(System.Reflection.Assembly assembly, APIGatewayCustomAuthorizerV2Request request)
     {

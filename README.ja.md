@@ -119,6 +119,8 @@ internal sealed partial class AppJsonContext : JsonSerializerContext;
 - クラスのフィルター — 呼び出しごとに、そのスコープから取り出します（[Filter Pipeline](#filter-pipeline) 参照）。
 - `LambdaClaimsOptions`・`LambdaCancellationOptions`・`IBindingErrorResultFactory` — 任意です。登録がなければ既定を使います。
 
+コンテナーは `[Lambda]` のクラスごとに作るので、singleton はクラスの間で共有されません。
+
 `[ServiceResolver]` がないときは、`JsonBodySerializer.Default`・`DataAnnotationsRequestValidator`・フィルターの引数のないコンストラクターを使います（`JsonBodySerializer.Default` はリフレクションを使います。[AOT Compatibility](#aot-compatibility) 参照）。AzureFunctionsExtension との違い: あちらでは、登録がなければ `AddAzureFunctionExtension()` が既定の `IBodySerializer` と `IRequestValidator` を登録します。こちらで生成コードが既定に切り替える形にすると、差し替えたときにも既定の AOT の警告が出るためです。
 
 ### 3. Lambda Handler の設定
@@ -131,6 +133,12 @@ Lambda は関数の設定にあるハンドラーを呼ぶので、コードで�
   Type: AWS::Serverless::Function
   Properties:
     Handler: "MyApp::MyApp.CrudFunctions::GetItem_Handler"
+```
+
+ハンドラーの要求と応答のために、Lambda のランタイムのシリアライザーを指定します（パッケージは `Amazon.Lambda.Serialization.SystemTextJson`）。
+
+```csharp
+[assembly: LambdaSerializer(typeof(DefaultLambdaJsonSerializer))]
 ```
 
 ## Parameter Binding
@@ -146,7 +154,8 @@ Lambda は関数の設定にあるハンドラーを呼ぶので、コードで�
 | `[FromCookie("name")]` | Cookie | ✅ | |
 | `ClaimsPrincipal`（属性なし） | JWT オーソライザーのクレーム | ✅ | |
 
-- **省略できる引数** — 既定値のある `[FromQuery]` / `[FromRoute]` / `[FromHeader]` の引数（例: `[FromQuery] int page = 1`、`[FromQuery] Mode mode = Mode.Advanced`）は、値がないときに 400 を返さず、その既定値を受け取ります。既定値のリテラルはインバリアントカルチャで出力します。
+- **値がないとき** — `[FromQuery]` / `[FromRoute]` / `[FromHeader]` / `[FromCookie]` / `[FromAuthorizer]` の引数は、既定値（例: `[FromQuery] int page = 1`）、null 許容の型（`T?`）なら `null`、配列なら空の配列を受け取ります。そのほかの引数では `400 Missing parameter: {name}` を返します。
+- `[FromHeader]` は、小文字にした名前でヘッダーを読みます（HTTP API はヘッダー名を小文字で送るため）。
 - `[FromBody]` を持つパラメータは DataAnnotations の属性で自動バリデーションし（[Validation](#validation) 参照）、失敗時は 400 を返します。JSON が不正なら `400 Invalid request body.` を、本文の型が null 許容でなく本文が null か空なら `400 Request body is required.` を返します。本文の型を null 許容（`T?`）にすると、null の本文を受け取れます。
 - `[FromBody]` は `ServiceResolver` がなくても使えます。未指定時は `JsonBodySerializer.Default` と `DataAnnotationsRequestValidator` の既定実装が使われます（[ServiceResolver を実装](#2-serviceresolver-を実装) 参照）。
 - HTTP API の要求の本文はイベントの中の文字列なので、`IBodySerializer` は文字列で読み書きします。AzureFunctionsExtension との違い: Azure Functions は本文をストリームで渡すため、あちらのシリアライザーは非同期で読みます（`DeserializeAsync`）。
@@ -154,7 +163,7 @@ Lambda は関数の設定にあるハンドラーを呼ぶので、コードで�
 - `[FromServices("key")]` は keyed service（`GetRequiredKeyedService`）を解決します。キー未指定時は既定のサービス（`GetRequiredService`）を解決します。
 - `[FromAuthorizer("key")]` は Lambda オーソライザーが返したコンテキスト（`requestContext.authorizer.lambda`）から読みます。文字列・数値・真偽値を引数の型に変換します。配列は未対応です。
 - `[FromCookie("name")]` は payload v2 の `cookies` の配列（HTTP API は Cookie をヘッダーに入れません）から、ASP.NET Core と同じ規則で読みます（[Claims and Cookies](#claims-and-cookies) を参照）。`[HttpApi]` と `[FunctionUrl]` のハンドラーで使えます。
-- `[FromCookie]` は `[FromQuery]` と同じく値を変換します。値がなければ既定値（または `null`）になり、配列は未対応です。
+- `[FromCookie]` は `[FromQuery]` と同じく値を変換します。配列は未対応です。
 - **DI ライフサイクル**: ハンドラー本体は singleton（cold start で 1 回生成し実行環境で再利用）。`Scoped`/`Transient` を効かせたい依存は **`[FromServices]`（メソッド引数）やフィルター**で受け取ってください（invocation ごとに DI スコープから解決・破棄されます）。本体のコンストラクタに注入した依存は singleton 相当になります（captive dependency を避けるため）。AzureFunctionsExtension との違い: あちらの関数のクラスは呼び出しごとに作るので、コンストラクタの依存も呼び出しのスコープから取り出します。
 - `[Event]` ハンドラで明示的に使えるバインド属性は `[FromServices]` のみです。
 - `[Event]` ハンドラは payload（イベント本体）の引数をちょうど 1 つ宣言する必要があります（0 個・複数はエラー）。
@@ -256,7 +265,7 @@ services.AddSingleton<IBindingErrorResultFactory, BindingErrorResultFactory>();
 
 | `BindingError` | 内容 |
 |:-----|:-----|
-| `Kind` | `InvalidValue`（変換の失敗）、`InvalidBody`（JSON の誤り）、`MissingBody`（null 非許容のボディが null）、`ValidationFailed`（`IRequestValidator` の失敗） |
+| `Kind` | `InvalidValue`（変換の失敗）、`MissingValue`（必須の値がない）、`InvalidBody`（JSON の誤り）、`MissingBody`（null 非許容のボディが null か空）、`ValidationFailed`（`IRequestValidator` の失敗） |
 | `Source` | `Route` / `Query` / `Header` / `Body` / `Authorizer` / `Cookie` |
 | `Name` | バインドのキー（ルート・クエリ・ヘッダー・オーソライザー・Cookie の名前）、またはボディの引数名 |
 | `ValidationResults` | `IRequestValidator` の結果（`ValidationFailed` のときだけ） |

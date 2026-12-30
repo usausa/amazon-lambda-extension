@@ -1,357 +1,152 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
   "Transform": "AWS::Serverless-2016-10-31",
-  "Description": "An AWS Serverless Application. This template is partially managed by Amazon.Lambda.Annotations (v1.8.0.0).",
+  "Description": "Example of AmazonLambdaExtension.",
+  "Globals": {
+    "Function": {
+      "Runtime": "dotnet10",
+      "CodeUri": ".",
+      "MemorySize": 512,
+      "Timeout": 30
+    },
+    "HttpApi": {
+      "Auth": {
+        "Authorizers": {
+          "LambdaAuthorizer": {
+            "FunctionArn": {
+              "Fn::GetAtt": [
+                "CrudAuthorize",
+                "Arn"
+              ]
+            },
+            "AuthorizerPayloadFormatVersion": "2.0",
+            "EnableSimpleResponses": true,
+            "EnableFunctionDefaultPermissions": true,
+            "Identity": {
+              "Headers": [
+                "Authorization"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
   "Resources": {
-    "AmazonLambdaExtension.Example1FunctionsDefaultGenerated": {
+    "CrudGetItem": {
       "Type": "AWS::Serverless::Function",
-      "Metadata": {
-        "Tool": "Amazon.Lambda.Annotations",
-        "SyncedEvents": [
-          "RootGet"
-        ],
-        "SyncedEventProperties": {
-          "RootGet": [
-            "Path",
-            "Method"
-          ]
-        }
-      },
       "Properties": {
-        "Runtime": "dotnet10",
-        "CodeUri": ".",
-        "MemorySize": 512,
-        "Timeout": 30,
-        "Policies": [
-          "AWSLambdaBasicExecutionRole"
-        ],
-        "PackageType": "Zip",
-        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions_Default_Generated::Default",
+        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions.CrudFunction::GetItem_Handler",
         "Events": {
-          "RootGet": {
+          "Api": {
             "Type": "HttpApi",
             "Properties": {
-              "Path": "/",
+              "Path": "/items/{id}",
               "Method": "GET"
             }
           }
         }
       }
     },
-    "AmazonLambdaExtension.Example1FunctionsAddGenerated": {
+    "CrudListItems": {
       "Type": "AWS::Serverless::Function",
-      "Metadata": {
-        "Tool": "Amazon.Lambda.Annotations",
-        "SyncedEvents": [
-          "RootGet"
-        ],
-        "SyncedEventProperties": {
-          "RootGet": [
-            "Path",
-            "Method"
-          ]
-        }
-      },
       "Properties": {
-        "Runtime": "dotnet10",
-        "CodeUri": ".",
-        "MemorySize": 512,
-        "Timeout": 30,
-        "Policies": [
-          "AWSLambdaBasicExecutionRole"
-        ],
-        "PackageType": "Zip",
-        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions_Add_Generated::Add",
+        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions.CrudFunction::ListItems_Handler",
         "Events": {
-          "RootGet": {
+          "Api": {
             "Type": "HttpApi",
             "Properties": {
-              "Path": "/add/{x}/{y}",
+              "Path": "/items",
               "Method": "GET"
             }
           }
         }
       }
     },
-    "AmazonLambdaExtension.Example1FunctionsSubtractGenerated": {
+    "CrudCreateItem": {
       "Type": "AWS::Serverless::Function",
-      "Metadata": {
-        "Tool": "Amazon.Lambda.Annotations",
-        "SyncedEvents": [
-          "RootGet"
-        ],
-        "SyncedEventProperties": {
-          "RootGet": [
-            "Path",
-            "Method"
-          ]
-        }
-      },
       "Properties": {
-        "Runtime": "dotnet10",
-        "CodeUri": ".",
-        "MemorySize": 512,
-        "Timeout": 30,
-        "Policies": [
-          "AWSLambdaBasicExecutionRole"
-        ],
-        "PackageType": "Zip",
-        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions_Subtract_Generated::Subtract",
+        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions.CrudFunction::CreateItem_Handler",
         "Events": {
-          "RootGet": {
+          "Api": {
             "Type": "HttpApi",
             "Properties": {
-              "Path": "/subtract/{x}/{y}",
+              "Path": "/items",
+              "Method": "POST",
+              "Auth": {
+                "Authorizer": "LambdaAuthorizer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "CrudAuthorize": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions.CrudFunction::Authorize_Handler"
+      }
+    },
+    "SecureGetItem": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions.SecureFunction::GetItem_Handler",
+        "Events": {
+          "Api": {
+            "Type": "HttpApi",
+            "Properties": {
+              "Path": "/secure/items/{id}",
               "Method": "GET"
             }
           }
         }
       }
     },
-    "AmazonLambdaExtension.Example1FunctionsMultiplyGenerated": {
+    "UserMe": {
       "Type": "AWS::Serverless::Function",
-      "Metadata": {
-        "Tool": "Amazon.Lambda.Annotations",
-        "SyncedEvents": [
-          "RootGet"
-        ],
-        "SyncedEventProperties": {
-          "RootGet": [
-            "Path",
-            "Method"
-          ]
-        }
-      },
       "Properties": {
-        "Runtime": "dotnet10",
-        "CodeUri": ".",
-        "MemorySize": 512,
-        "Timeout": 30,
-        "Policies": [
-          "AWSLambdaBasicExecutionRole"
-        ],
-        "PackageType": "Zip",
-        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions_Multiply_Generated::Multiply",
+        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions.UserFunction::Me_Handler",
         "Events": {
-          "RootGet": {
+          "Api": {
             "Type": "HttpApi",
             "Properties": {
-              "Path": "/multiply/{x}/{y}",
+              "Path": "/me",
               "Method": "GET"
             }
           }
         }
       }
     },
-    "AmazonLambdaExtension.Example1FunctionsDivideGenerated": {
+    "QueueHandle": {
       "Type": "AWS::Serverless::Function",
-      "Metadata": {
-        "Tool": "Amazon.Lambda.Annotations",
-        "SyncedEvents": [
-          "RootGet"
-        ],
-        "SyncedEventProperties": {
-          "RootGet": [
-            "Path",
-            "Method"
-          ]
-        }
-      },
       "Properties": {
-        "Runtime": "dotnet10",
-        "CodeUri": ".",
-        "MemorySize": 512,
-        "Timeout": 30,
-        "Policies": [
-          "AWSLambdaBasicExecutionRole"
-        ],
-        "PackageType": "Zip",
-        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions_Divide_Generated::Divide",
+        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions.QueueFunction::Handle_Handler",
         "Events": {
-          "RootGet": {
-            "Type": "HttpApi",
+          "Queue": {
+            "Type": "SQS",
             "Properties": {
-              "Path": "/divide/{x}/{y}",
-              "Method": "GET"
+              "Queue": {
+                "Fn::GetAtt": [
+                  "Queue",
+                  "Arn"
+                ]
+              }
             }
           }
         }
       }
     },
-    "AmazonLambdaExtensionExampleFunctionsDefaultGenerated": {
+    "HealthCheckPing": {
       "Type": "AWS::Serverless::Function",
-      "Metadata": {
-        "Tool": "Amazon.Lambda.Annotations",
-        "SyncedEvents": [
-          "RootGet"
-        ],
-        "SyncedEventProperties": {
-          "RootGet": [
-            "Path",
-            "Method"
-          ]
-        }
-      },
       "Properties": {
-        "Runtime": "dotnet10",
-        "CodeUri": ".",
-        "MemorySize": 512,
-        "Timeout": 30,
-        "Policies": [
-          "AWSLambdaBasicExecutionRole"
-        ],
-        "PackageType": "Zip",
-        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions_Default_Generated::Default",
-        "Events": {
-          "RootGet": {
-            "Type": "HttpApi",
-            "Properties": {
-              "Path": "/",
-              "Method": "GET"
-            }
-          }
+        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions.HealthCheckFunction::Ping_Handler",
+        "FunctionUrlConfig": {
+          "AuthType": "AWS_IAM"
         }
       }
     },
-    "AmazonLambdaExtensionExampleFunctionsAddGenerated": {
-      "Type": "AWS::Serverless::Function",
-      "Metadata": {
-        "Tool": "Amazon.Lambda.Annotations",
-        "SyncedEvents": [
-          "RootGet"
-        ],
-        "SyncedEventProperties": {
-          "RootGet": [
-            "Path",
-            "Method"
-          ]
-        }
-      },
-      "Properties": {
-        "Runtime": "dotnet10",
-        "CodeUri": ".",
-        "MemorySize": 512,
-        "Timeout": 30,
-        "Policies": [
-          "AWSLambdaBasicExecutionRole"
-        ],
-        "PackageType": "Zip",
-        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions_Add_Generated::Add",
-        "Events": {
-          "RootGet": {
-            "Type": "HttpApi",
-            "Properties": {
-              "Path": "/add/{x}/{y}",
-              "Method": "GET"
-            }
-          }
-        }
-      }
-    },
-    "AmazonLambdaExtensionExampleFunctionsSubtractGenerated": {
-      "Type": "AWS::Serverless::Function",
-      "Metadata": {
-        "Tool": "Amazon.Lambda.Annotations",
-        "SyncedEvents": [
-          "RootGet"
-        ],
-        "SyncedEventProperties": {
-          "RootGet": [
-            "Path",
-            "Method"
-          ]
-        }
-      },
-      "Properties": {
-        "Runtime": "dotnet10",
-        "CodeUri": ".",
-        "MemorySize": 512,
-        "Timeout": 30,
-        "Policies": [
-          "AWSLambdaBasicExecutionRole"
-        ],
-        "PackageType": "Zip",
-        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions_Subtract_Generated::Subtract",
-        "Events": {
-          "RootGet": {
-            "Type": "HttpApi",
-            "Properties": {
-              "Path": "/subtract/{x}/{y}",
-              "Method": "GET"
-            }
-          }
-        }
-      }
-    },
-    "AmazonLambdaExtensionExampleFunctionsMultiplyGenerated": {
-      "Type": "AWS::Serverless::Function",
-      "Metadata": {
-        "Tool": "Amazon.Lambda.Annotations",
-        "SyncedEvents": [
-          "RootGet"
-        ],
-        "SyncedEventProperties": {
-          "RootGet": [
-            "Path",
-            "Method"
-          ]
-        }
-      },
-      "Properties": {
-        "Runtime": "dotnet10",
-        "CodeUri": ".",
-        "MemorySize": 512,
-        "Timeout": 30,
-        "Policies": [
-          "AWSLambdaBasicExecutionRole"
-        ],
-        "PackageType": "Zip",
-        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions_Multiply_Generated::Multiply",
-        "Events": {
-          "RootGet": {
-            "Type": "HttpApi",
-            "Properties": {
-              "Path": "/multiply/{x}/{y}",
-              "Method": "GET"
-            }
-          }
-        }
-      }
-    },
-    "AmazonLambdaExtensionExampleFunctionsDivideGenerated": {
-      "Type": "AWS::Serverless::Function",
-      "Metadata": {
-        "Tool": "Amazon.Lambda.Annotations",
-        "SyncedEvents": [
-          "RootGet"
-        ],
-        "SyncedEventProperties": {
-          "RootGet": [
-            "Path",
-            "Method"
-          ]
-        }
-      },
-      "Properties": {
-        "Runtime": "dotnet10",
-        "CodeUri": ".",
-        "MemorySize": 512,
-        "Timeout": 30,
-        "Policies": [
-          "AWSLambdaBasicExecutionRole"
-        ],
-        "PackageType": "Zip",
-        "Handler": "AmazonLambdaExtension.Example::AmazonLambdaExtension.Example.Functions_Divide_Generated::Divide",
-        "Events": {
-          "RootGet": {
-            "Type": "HttpApi",
-            "Properties": {
-              "Path": "/divide/{x}/{y}",
-              "Method": "GET"
-            }
-          }
-        }
-      }
+    "Queue": {
+      "Type": "AWS::SQS::Queue"
     }
   },
   "Outputs": {

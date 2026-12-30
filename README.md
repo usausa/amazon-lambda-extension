@@ -119,6 +119,8 @@ With `[ServiceResolver]`, the generated code resolves the following from the con
 - The filters of the class — resolved for each invocation from its scope (see [Filter Pipeline](#filter-pipeline)).
 - `LambdaClaimsOptions`, `LambdaCancellationOptions`, and `IBindingErrorResultFactory` — optional; the defaults are used when they are not registered.
 
+The container is created for each `[Lambda]` class, so singletons are not shared between classes.
+
 Without `[ServiceResolver]`, `JsonBodySerializer.Default`, `DataAnnotationsRequestValidator`, and the parameterless constructors of the filters are used (`JsonBodySerializer.Default` uses reflection; see [AOT Compatibility](#aot-compatibility)). Difference from AzureFunctionsExtension: `AddAzureFunctionExtension()` there registers the default `IBodySerializer` and `IRequestValidator` when they are not registered. Here, a fallback to them in the generated code would bring their AOT warnings even when they are replaced.
 
 ### 3. Configure the Lambda Handler
@@ -131,6 +133,12 @@ Lambda calls the handler named in the function configuration, so nothing needs t
   Type: AWS::Serverless::Function
   Properties:
     Handler: "MyApp::MyApp.CrudFunctions::GetItem_Handler"
+```
+
+The Lambda runtime needs a serializer for the request and response of the handler (package `Amazon.Lambda.Serialization.SystemTextJson`).
+
+```csharp
+[assembly: LambdaSerializer(typeof(DefaultLambdaJsonSerializer))]
 ```
 
 ## Parameter Binding
@@ -146,7 +154,8 @@ Lambda calls the handler named in the function configuration, so nothing needs t
 | `[FromCookie("name")]` | Cookie | ✅ | |
 | `ClaimsPrincipal` (no attribute) | JWT authorizer claims | ✅ | |
 
-- **Optional parameters** — `[FromQuery]` / `[FromRoute]` / `[FromHeader]` parameters with a default value (e.g. `[FromQuery] int page = 1`, `[FromQuery] Mode mode = Mode.Advanced`) bind that default when the value is missing, instead of returning 400. Default literals are emitted with invariant culture.
+- **Missing values** — `[FromQuery]` / `[FromRoute]` / `[FromHeader]` / `[FromCookie]` / `[FromAuthorizer]` parameters bind the default value (e.g. `[FromQuery] int page = 1`), `null` for a nullable type (`T?`), or an empty array when the value is missing. For other parameters, `400 Missing parameter: {name}` is returned.
+- `[FromHeader]` reads the header by its lowercase name, because HTTP API sends header names in lowercase.
 - Parameters with `[FromBody]` are automatically validated with DataAnnotations attributes (see [Validation](#validation)); a 400 is returned on failure. Invalid JSON returns `400 Invalid request body.`, and a non-nullable body type returns `400 Request body is required.` when the body is null/empty. Declaring the body type as nullable (`T?`) allows a null body.
 - `[FromBody]` works without a `ServiceResolver`. When none is specified, the default `JsonBodySerializer.Default` and `DataAnnotationsRequestValidator` implementations are used (see [Implement the ServiceResolver](#2-implement-the-serviceresolver)).
 - The body of an HTTP API request is a string in the event, so `IBodySerializer` reads and writes strings. Difference from AzureFunctionsExtension: Azure Functions passes the body as a stream, so the serializer there reads it asynchronously (`DeserializeAsync`).
@@ -154,7 +163,7 @@ Lambda calls the handler named in the function configuration, so nothing needs t
 - `[FromServices("key")]` resolves a keyed service (`GetRequiredKeyedService`); without a key it resolves the default service (`GetRequiredService`).
 - `[FromAuthorizer("key")]` reads the context returned by the Lambda authorizer (`requestContext.authorizer.lambda`). String, number and boolean values are converted to the parameter type; arrays are not supported.
 - `[FromCookie("name")]` reads a cookie from the `cookies` array of the payload v2 (HTTP API does not put cookies in the headers) with the same rules as ASP.NET Core (see [Claims and Cookies](#claims-and-cookies)). It can be used in `[HttpApi]` and `[FunctionUrl]` handlers.
-- `[FromCookie]` converts the value like `[FromQuery]`; a missing value binds the default value (or `null`), and arrays are not supported.
+- `[FromCookie]` converts the value like `[FromQuery]`; arrays are not supported.
 - **DI lifecycle**: The handler instance itself is a singleton (created once on cold start and reused across the execution environment). For dependencies that need `Scoped`/`Transient` lifetimes, receive them via **`[FromServices]` (a method parameter) or filters** (resolved from, and disposed with, a per-invocation DI scope). Dependencies injected into the handler's constructor are effectively singletons (to avoid captive dependencies). Difference from AzureFunctionsExtension: the function class there is created for each invocation, so its constructor dependencies come from the scope of the invocation.
 - The only binding attribute that can be used explicitly in an `[Event]` handler is `[FromServices]`.
 - An `[Event]` handler must declare exactly one payload (event body) parameter (zero or multiple is an error).
@@ -256,7 +265,7 @@ services.AddSingleton<IBindingErrorResultFactory, BindingErrorResultFactory>();
 
 | `BindingError` | Description |
 |:-----|:-----|
-| `Kind` | `InvalidValue` (conversion failed), `InvalidBody` (invalid JSON), `MissingBody` (non-nullable body is null), `ValidationFailed` (`IRequestValidator` failed) |
+| `Kind` | `InvalidValue` (conversion failed), `MissingValue` (required value is missing), `InvalidBody` (invalid JSON), `MissingBody` (non-nullable body is null or empty), `ValidationFailed` (`IRequestValidator` failed) |
 | `Source` | `Route` / `Query` / `Header` / `Body` / `Authorizer` / `Cookie` |
 | `Name` | Binding key (route / query / header / authorizer / cookie name), or the body parameter name |
 | `ValidationResults` | Results of `IRequestValidator` (only for `ValidationFailed`) |

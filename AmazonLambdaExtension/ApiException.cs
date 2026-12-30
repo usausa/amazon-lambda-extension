@@ -5,6 +5,7 @@ public sealed class ApiException : Exception
     public int StatusCode { get; }
 
     public ApiException(int statusCode)
+        : base(string.Empty)
     {
         StatusCode = statusCode;
     }

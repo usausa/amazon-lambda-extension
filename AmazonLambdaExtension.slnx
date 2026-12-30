@@ -26,6 +26,7 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/Test/">
+    <Project Path="AmazonLambdaExtension.AotTests/AmazonLambdaExtension.AotTests.csproj" />
     <Project Path="AmazonLambdaExtension.Tests/AmazonLambdaExtension.Tests.csproj" />
   </Folder>
 </Solution>

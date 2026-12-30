@@ -6,6 +6,8 @@ using System.Text.Json;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Serialization.SystemTextJson;
 
+using AmazonLambdaExtension.Filters;
+
 public sealed class HandlerRuntimeTests
 {
     private const string Head =
@@ -256,5 +258,99 @@ public sealed class HandlerRuntimeTests
         Assert.IsType<JsonElement>(request.RequestContext.Authorizer.Lambda["role"]);
         Assert.Equal(200, response.StatusCode);
         Assert.Contains("admin:3:yes", response.Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("[Filter<PassFilter>]")]
+    public async Task ApiExceptionWithoutMessageReturnsEmptyBody(string filter)
+    {
+        var assembly = CompilationHelper.LoadAssembly(Head + $$"""
+            [Lambda]
+            {{filter}}
+            public sealed partial class Function
+            {
+                [HttpApi(LambdaHttpMethod.Get, "/a")]
+                public string Get() => throw new AmazonLambdaExtension.ApiException(404);
+            }
+            """);
+
+        var response = await CompilationHelper.InvokeAsync(assembly, "Get_Handler", new APIGatewayHttpApiV2ProxyRequest());
+
+        Assert.Equal(404, response.StatusCode);
+        Assert.Equal(string.Empty, response.Body);
+    }
+
+    [Fact]
+    public void ServiceProviderWithoutServiceResolverThrows()
+    {
+        var context = new LambdaInvocationContext();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => context.ServiceProvider);
+        Assert.Contains("[ServiceResolver]", exception.Message, StringComparison.Ordinal);
+    }
+
+    private const string UnresolvedFilter =
+        """
+        public static class Resolver
+        {
+            public static Microsoft.Extensions.DependencyInjection.IServiceCollection ConfigureServices()
+            {
+                var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+                Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<AmazonLambdaExtension.Serialization.IBodySerializer>(services, AmazonLambdaExtension.Serialization.JsonBodySerializer.Default);
+                return services;
+            }
+        }
+
+        [Lambda]
+        [ServiceResolver(typeof(Resolver))]
+        [Filter<PassFilter>]
+        public sealed partial class Function
+        {
+            [HttpApi(LambdaHttpMethod.Get, "/a")]
+            public IHttpResult Get() => HttpResults.Ok();
+
+            [HttpApiAuthorizer(EnableSimpleResponses = false)]
+            public IAuthorizerResult Authorize() => AuthorizerResults.Allow();
+
+            [Event]
+            public void Handle(string ev)
+            {
+            }
+        }
+        """;
+
+    [Fact]
+    public async Task UnresolvedFilterIsLoggedAndReturnsServerError()
+    {
+        var logs = new List<string>();
+
+        var response = await ((Task<APIGatewayHttpApiV2ProxyResponse>)CompilationHelper.InvokeAsync(CompilationHelper.LoadAssembly(Head + UnresolvedFilter), "Get_Handler", new APIGatewayHttpApiV2ProxyRequest(), logs)).ConfigureAwait(true);
+
+        Assert.Equal(500, response.StatusCode);
+        Assert.Contains("PassFilter", Assert.Single(logs), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnresolvedFilterOfAuthorizerIsLoggedAndDenies()
+    {
+        var logs = new List<string>();
+
+        var response = await ((Task<APIGatewayCustomAuthorizerV2IamResponse>)CompilationHelper.InvokeAsync(CompilationHelper.LoadAssembly(Head + UnresolvedFilter), "Authorize_Handler", new APIGatewayCustomAuthorizerV2Request { RouteArn = "arn:route" }, logs)).ConfigureAwait(true);
+
+        var statement = Assert.Single(response.PolicyDocument.Statement);
+        Assert.Equal("Deny", statement.Effect);
+        Assert.Equal("arn:route", Assert.Single(statement.Resource));
+        Assert.Contains("PassFilter", Assert.Single(logs), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnresolvedFilterOfEventIsLoggedAndThrown()
+    {
+        var logs = new List<string>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CompilationHelper.InvokeAsync(CompilationHelper.LoadAssembly(Head + UnresolvedFilter), "Handle_Handler", "abc", logs));
+
+        Assert.Contains("PassFilter", Assert.Single(logs), StringComparison.Ordinal);
     }
 }
