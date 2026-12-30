@@ -30,11 +30,15 @@ public sealed class LambdaGenerator : IIncrementalGenerator
 
         // [assembly: LambdaEntryPoint] があれば、生成した全ハンドラーを _HANDLER で振り分ける Main を生成
         // When [assembly: LambdaEntryPoint] exists, generate Main that dispatches all generated handlers by _HANDLER
-        var entryPoints = context
-            .ForAttributeWithMetadataNameWithOptions(
+        var publishAot = context.AnalyzerConfigOptionsProvider
+            .Select(static (provider, _) => provider.GlobalOptions.TryGetBuildProperty<bool>("PublishAot", out var value) && value);
+        var entryPoints = context.SyntaxProvider
+            .ForAttributeWithMetadataName(
                 LambdaEntryPointAttributeFullName,
                 static (syntax, _) => syntax is CompilationUnitSyntax,
-                static (ctx, options, _) => EntryPointModelBuilder.BuildEntryPointModel(ctx, options))
+                static (ctx, _) => EntryPointModelBuilder.BuildCandidate(ctx))
+            .Combine(publishAot)
+            .Select(static (input, _) => EntryPointModelBuilder.ApplyPublishAot(input.Left, input.Right))
             .Collect();
         // トップレベルの文があると、生成した Main は警告 CS7022 だけで無視されるため、文のあるファイルを集める
         // With top-level statements the generated Main is ignored with only warning CS7022, so collect the files that have them

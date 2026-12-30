@@ -126,7 +126,7 @@ internal static class LambdaModelBuilder
                     && m.ReturnType.HasFullyQualifiedMetadataName(IServiceCollectionFullName)
                     && compilation.IsSymbolAccessibleWithin(m, symbol));
 
-            if (configureMethod is null)
+            if ((configureMethod is null) || resolverType.IsFileLocal)
             {
                 diagnostics.Add(new DiagnosticInfo(
                     Diagnostics.InvalidServiceResolverType,
@@ -216,6 +216,14 @@ internal static class LambdaModelBuilder
                     filter.FilterType.FullName));
             }
 
+            if (filterTypeSym.IsFileLocal)
+            {
+                diagnostics.Add(new DiagnosticInfo(
+                    Diagnostics.FileLocalFilter,
+                    filterLocation,
+                    filterTypeSym.ToDisplayString()));
+            }
+
             // [ServiceResolver] が無い場合、生成コードは Lambda クラス内で new FilterType() を出力する
             // Without [ServiceResolver] the generated code emits new FilterType() inside the Lambda class
             if (serviceResolverAttr is null)
@@ -247,8 +255,18 @@ internal static class LambdaModelBuilder
         var handlerMethods = new List<IMethodSymbol>();
         foreach (var member in symbol.GetMembers().OfType<IMethodSymbol>())
         {
-            if ((member.MethodKind != MethodKind.Ordinary) || member.IsStatic)
+            if (member.MethodKind != MethodKind.Ordinary)
             {
+                continue;
+            }
+
+            if (member.IsStatic)
+            {
+                if (member.GetAttributes().Any(static a => IsHandlerAttribute(a)))
+                {
+                    diagnostics.Add(new DiagnosticInfo(Diagnostics.StaticHandler, GetLocation(member), member.Name));
+                }
+
                 continue;
             }
 
@@ -410,6 +428,18 @@ internal static class LambdaModelBuilder
             }
         }
 
+        // フェーズ4a: 入口が受け取る要求は 1 つなので、違う型の要求の引数があれば渡せない
+        // Phase 4a: The entry point takes one request, so parameters of different request types cannot be passed
+        if ((handlerType == HandlerType.HttpApiAuthorizer) && !HasErrors(diagnostics))
+        {
+            var requestType = parameters.FirstOrDefault(static p => p.BindingType == ParameterBindingType.Request)?.Type.NonNullableFullName;
+            var otherRequest = parameters.FirstOrDefault(p => (p.BindingType == ParameterBindingType.Request) && (p.Type.NonNullableFullName != requestType));
+            if (otherRequest is not null)
+            {
+                diagnostics.Add(new DiagnosticInfo(Diagnostics.UnsupportedBindingType, GetLocation(method.Parameters.First(p => p.Name == otherRequest.Name)), otherRequest.Type.NonNullableFullName.Replace("global::", string.Empty)));
+            }
+        }
+
         // フェーズ4b: Event ハンドラーは payload（Request 扱いの引数）をちょうど 1 件に制限する
         // Phase 4b: Event handlers must declare exactly one event payload (Request-bound) parameter
         // パラメータ単位の診断が出ているときはエラーの連鎖を避けるため検証しない
@@ -478,6 +508,20 @@ internal static class LambdaModelBuilder
             diagnostics.Add(new DiagnosticInfo(Diagnostics.AuthorizerInvalidReturnType, GetLocation(method), method.Name));
         }
 
+        // フェーズ6b: Event の入口は payload と結果の型をシグネチャに出す public なメソッドのため、クラスより狭い公開範囲の型は使えない
+        // Phase 6b: The entry point of an event is a public method with the payload and result types, so they must be as accessible as the class
+        if ((handlerType == HandlerType.Event) && !HasErrors(diagnostics))
+        {
+            var payloadType = method.Parameters[parameters.FindIndex(static p => p.BindingType == ParameterBindingType.Request)].Type;
+            foreach (var type in resultSymbol is not null ? new[] { payloadType, resultSymbol } : [payloadType])
+            {
+                if (!IsAsAccessibleAs(type, containingType))
+                {
+                    diagnostics.Add(new DiagnosticInfo(Diagnostics.InaccessibleEventType, GetLocation(method), method.Name, type.ToDisplayString()));
+                }
+            }
+        }
+
         if (HasErrors(diagnostics))
         {
             return (null, diagnostics);
@@ -511,6 +555,17 @@ internal static class LambdaModelBuilder
         {
             diagnostics.Add(new DiagnosticInfo(
                 Diagnostics.MultipleBindingAttributes,
+                GetLocation(param),
+                method.Name,
+                param.Name));
+        }
+
+        // 生成コードは変換した値を渡すため、参照で受け取る引数には渡せない（in は渡せる）
+        // The generated code passes converted values, which cannot go to by-reference parameters (in is fine)
+        if (param.RefKind is not (RefKind.None or RefKind.In))
+        {
+            diagnostics.Add(new DiagnosticInfo(
+                Diagnostics.ByReferenceParameter,
                 GetLocation(param),
                 method.Name,
                 param.Name));
@@ -617,9 +672,16 @@ internal static class LambdaModelBuilder
                 method.Name));
         }
 
-        if (RequiresScalarBindingValidation(bindingType) &&
-            (!IsSupportedBindingType(param.Type) ||
-             (IsSingleValueBinding(bindingType) && (param.Type is IArrayTypeSymbol))))
+        // オーソライザーの要求を受け取れるのは [HttpApiAuthorizer] だけ。[Event] の入口は async のため、ref 構造体を受け取れない
+        // Only [HttpApiAuthorizer] can take the authorizer request, and the async entry point of [Event] cannot take a ref struct
+        var isUnsupportedRequest = (bindingType == ParameterBindingType.Request) &&
+            (handlerType == HandlerType.Event
+                ? param.Type.IsRefLikeType
+                : (handlerType != HandlerType.HttpApiAuthorizer) && param.Type.HasFullyQualifiedMetadataName(HttpApiAuthorizerRequestFullName));
+        if (isUnsupportedRequest ||
+            (RequiresScalarBindingValidation(bindingType) &&
+             (!IsSupportedBindingType(param.Type) ||
+              (IsSingleValueBinding(bindingType) && (param.Type is IArrayTypeSymbol)))))
         {
             diagnostics.Add(new DiagnosticInfo(
                 Diagnostics.UnsupportedBindingType,
@@ -818,6 +880,29 @@ internal static class LambdaModelBuilder
         }
 
         return !String.IsNullOrEmpty(GetConverterMethod(type));
+    }
+
+    private static bool IsAsAccessibleAs(ITypeSymbol type, INamedTypeSymbol containingType)
+    {
+        // public なメソッドのシグネチャに出せるか（CS0050・CS0051 にならないか）を、配列・型引数・外側の型まで見て判定
+        // Determine whether the type can appear in a public method signature (no CS0050 / CS0051), including array elements, type arguments, and enclosing types
+        if (type is IArrayTypeSymbol array)
+        {
+            return IsAsAccessibleAs(array.ElementType, containingType);
+        }
+
+        for (var current = type as INamedTypeSymbol; current is not null; current = current.ContainingType)
+        {
+            var isAccessible = (current.DeclaredAccessibility == Accessibility.Public) ||
+                ((containingType.DeclaredAccessibility != Accessibility.Public) &&
+                 (current.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal));
+            if (!isAccessible || !current.TypeArguments.All(x => IsAsAccessibleAs(x, containingType)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool HasErrors(IEnumerable<DiagnosticInfo> diagnostics)

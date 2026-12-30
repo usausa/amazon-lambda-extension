@@ -22,6 +22,7 @@ internal static class LambdaSourceBuilder
     private const string StringConverterType = "global::AmazonLambdaExtension.Binders.StringConverter";
     private const string AuthorizerContextReaderType = "global::AmazonLambdaExtension.Binders.AuthorizerContextReader";
     private const string CookieReaderType = "global::AmazonLambdaExtension.Binders.CookieReader";
+    private const string RequestBodyReaderType = "global::AmazonLambdaExtension.Binders.RequestBodyReader";
     private const string AsSpanMethod = "global::System.MemoryExtensions.AsSpan";
     private const string InvalidOperationExceptionType = "global::System.InvalidOperationException";
     private const string BodySerializerType = "global::AmazonLambdaExtension.Serialization.IBodySerializer";
@@ -310,6 +311,11 @@ internal static class LambdaSourceBuilder
 
         builder.BeginScope();
 
+        // スコープ・フィルターの作成も try の中に置き、DI の失敗もログに残して応答を返す
+        // Create the scope and the filters inside the try block too, so that DI failures are logged and turned into a response
+        builder.AppendLine("try");
+        builder.BeginScope();
+
         if (UsesScope(model, handler))
         {
             // invocation ごとに DI scope を作成（Scoped/Transient 依存をこの単位で解決し、終了時に破棄）
@@ -349,90 +355,26 @@ internal static class LambdaSourceBuilder
             BuildInlinePipeline(builder, model, handler);
             builder.NewLine();
 
-            BuildTryCatchWithFilter(builder, handler);
+            builder.AppendLine("await __pipeline__(ctx);");
+            BuildResultExtraction(builder, handler, hasFilter: true);
         }
         else
         {
             // フィルターなし: パラメーターバインディングとハンドラー呼び出しを直接実行
             // Without filters: directly execute parameter binding and handler invocation
-            if (handler.Type == HandlerType.Event)
-            {
-                BuildEventTryCatch(builder, model, handler);
-            }
-            else
-            {
-                BuildHttpTryCatch(builder, model, handler);
-            }
+            BuildParameterBindings(builder, model, handler, hasFilter: false);
+            BuildHandlerInvocation(builder, handler, hasFilter: false);
         }
+
+        builder.EndScope();
+        BuildCatch(builder, handler);
 
         builder.EndScope();
     }
 
-    private static void BuildTryCatchWithFilter(SourceBuilder builder, HandlerModel handler)
+    private static void BuildCatch(SourceBuilder builder, HandlerModel handler)
     {
-        builder.AppendLine("try");
-        builder.BeginScope();
-        builder.AppendLine("await __pipeline__(ctx);");
-        BuildResultExtraction(builder, handler, hasFilter: true);
-        builder.EndScope();
-
-        if (handler.Type == HandlerType.HttpApiAuthorizer)
-        {
-            builder.AppendLine("catch (global::System.Exception ex)");
-            builder.BeginScope();
-            builder.AppendLine("context.Logger.LogLine(ex.ToString());");
-            builder.AppendLine($"return {AuthorizerResponseCall(handler, $"{AuthorizerResultsType}.Deny()", hasFilter: true)};");
-            builder.EndScope();
-        }
-        else if ((handler.Type == HandlerType.HttpApi) || (handler.Type == HandlerType.FunctionUrl))
-        {
-            builder.AppendLine($"catch ({ApiExceptionType} ex)");
-            builder.BeginScope();
-
-            builder.AppendLine(
-                handler.ResponseType == ResponseType.HttpResult
-                    ? $"return {ToResponseCall($"{HttpResultsType}.NewResult((global::System.Net.HttpStatusCode)ex.StatusCode, ex.Message)")};"
-                    : $"return new {V2ResponseType} {{ StatusCode = (int)ex.StatusCode, Body = ex.Message }};");
-            builder.EndScope();
-
-            builder.AppendLine("catch (global::System.Exception ex)");
-            builder.BeginScope();
-            builder.AppendLine("context.Logger.LogLine(ex.ToString());");
-            builder.AppendLine(
-                handler.ResponseType == ResponseType.HttpResult
-                    ? $"return {ToResponseCall($"{HttpResultsType}.InternalServerError()")};"
-                    : $"return new {V2ResponseType} {{ StatusCode = 500 }};");
-            builder.EndScope();
-        }
-        else
-        {
-            builder.AppendLine("catch (global::System.Exception ex)");
-            builder.BeginScope();
-            builder.AppendLine("context.Logger.LogLine(ex.ToString());");
-            builder.AppendLine("throw;");
-            builder.EndScope();
-        }
-    }
-
-    private static void BuildHttpTryCatch(SourceBuilder builder, LambdaModel model, HandlerModel handler)
-    {
-        builder.AppendLine("try");
-        builder.BeginScope();
-
-        BuildParameterBindings(builder, model, handler, hasFilter: false);
-        BuildHandlerInvocation(builder, handler, hasFilter: false);
-
-        builder.EndScope();
-
-        if (handler.Type == HandlerType.HttpApiAuthorizer)
-        {
-            builder.AppendLine("catch (global::System.Exception ex)");
-            builder.BeginScope();
-            builder.AppendLine("context.Logger.LogLine(ex.ToString());");
-            builder.AppendLine($"return {AuthorizerResponseCall(handler, $"{AuthorizerResultsType}.Deny()", hasFilter: false)};");
-            builder.EndScope();
-        }
-        else
+        if ((handler.Type == HandlerType.HttpApi) || (handler.Type == HandlerType.FunctionUrl))
         {
             builder.AppendLine($"catch ({ApiExceptionType} ex)");
             builder.BeginScope();
@@ -441,31 +383,19 @@ internal static class LambdaSourceBuilder
                     ? $"return {ToResponseCall($"{HttpResultsType}.NewResult((global::System.Net.HttpStatusCode)ex.StatusCode, ex.Message)")};"
                     : $"return new {V2ResponseType} {{ StatusCode = (int)ex.StatusCode, Body = ex.Message }};");
             builder.EndScope();
-
-            builder.AppendLine("catch (global::System.Exception ex)");
-            builder.BeginScope();
-            builder.AppendLine("context.Logger.LogLine(ex.ToString());");
-            builder.AppendLine(
-                handler.ResponseType == ResponseType.HttpResult
-                    ? $"return {ToResponseCall($"{HttpResultsType}.InternalServerError()")};"
-                    : $"return new {V2ResponseType} {{ StatusCode = 500 }};");
-            builder.EndScope();
         }
-    }
 
-    private static void BuildEventTryCatch(SourceBuilder builder, LambdaModel model, HandlerModel handler)
-    {
-        builder.AppendLine("try");
-        builder.BeginScope();
-
-        BuildParameterBindings(builder, model, handler, hasFilter: false);
-        BuildHandlerInvocation(builder, handler, hasFilter: false);
-
-        builder.EndScope();
         builder.AppendLine("catch (global::System.Exception ex)");
         builder.BeginScope();
         builder.AppendLine("context.Logger.LogLine(ex.ToString());");
-        builder.AppendLine("throw;");
+        builder.AppendLine(handler.Type switch
+        {
+            HandlerType.HttpApiAuthorizer => $"return {AuthorizerResponseCall(handler, $"{AuthorizerResultsType}.Deny()")};",
+            HandlerType.Event => "throw;",
+            _ => handler.ResponseType == ResponseType.HttpResult
+                ? $"return {ToResponseCall($"{HttpResultsType}.InternalServerError()")};"
+                : $"return new {V2ResponseType} {{ StatusCode = 500 }};"
+        });
         builder.EndScope();
     }
 
@@ -525,7 +455,7 @@ internal static class LambdaSourceBuilder
             }
             else
             {
-                builder.AppendLine($"return {AuthorizerResponseCall(handler, $"{AuthorizerResultsType}.Deny()", hasFilter: false)};");
+                builder.AppendLine($"return {AuthorizerResponseCall(handler, $"{AuthorizerResultsType}.Deny()")};");
             }
         }
         else if (hasFilter)
@@ -605,20 +535,24 @@ internal static class LambdaSourceBuilder
                 // リクエストボディをデシリアライズし、バリデーションを実行
                 // Deserialize request body and run validation unless skipped
                 builder.AppendLine($"var {pVar} = default({typeName})!;");
+                builder.AppendLine($"var {pVar}body = {RequestBodyReaderType}.GetBody({requestVar});");
+                builder.AppendLine($"if (!string.IsNullOrEmpty({pVar}body))");
+                builder.BeginScope();
                 builder.AppendLine("try");
                 builder.BeginScope();
-                builder.AppendLine($"{pVar} = __bodySerializer__.Deserialize<{typeName}>({requestVar}.Body ?? string.Empty);");
+                builder.AppendLine($"{pVar} = __bodySerializer__.Deserialize<{typeName}>({pVar}body);");
                 builder.EndScope();
                 builder.AppendLine("catch (global::System.Text.Json.JsonException)");
                 builder.BeginScope();
                 AppendBindingFailure(builder, model, handler, hasFilter, NewBindingError("InvalidBody", "Body", key), CSharpLiteral.Format("Invalid request body."));
+                builder.EndScope();
                 builder.EndScope();
 
                 // null 非許容（NRT 注釈なし・非 Nullable）のボディは必須として 400 を返す
                 // Treat a non-nullable body (no NRT annotation / not Nullable) as required and return 400
                 if (!param.IsNullableBodyParameter())
                 {
-                    builder.AppendLine($"if ({pVar} is null)");
+                    builder.AppendLine(param.IsNonNullableValueType() ? "else" : $"if ({pVar} is null)");
                     builder.BeginScope();
                     AppendBindingFailure(builder, model, handler, hasFilter, NewBindingError("MissingBody", "Body", key), CSharpLiteral.Format("Request body is required."));
                     builder.EndScope();
@@ -626,7 +560,8 @@ internal static class LambdaSourceBuilder
 
                 if (!param.SkipValidation)
                 {
-                    builder.AppendLine($"if ({pVar} is not null && !__requestValidator__.Validate({pVar}))");
+                    var notNull = param.IsNonNullableValueType() ? string.Empty : $"{pVar} is not null && ";
+                    builder.AppendLine($"if ({notNull}!__requestValidator__.Validate({pVar}))");
                     builder.BeginScope();
                     // 失敗時のみ詳細を収集し直す（成功パスにアロケーションを増やさない）
                     // Details are collected only on failure, keeping the success path allocation free
@@ -642,27 +577,15 @@ internal static class LambdaSourceBuilder
             case ParameterBindingType.FromAuthorizer:
                 // Lambda オーソライザーが付与したカスタムコンテキストから値を取り出して変換
                 // Extract and convert value from custom authorizer context injected by Lambda authorizer
-                builder.AppendLine($"var {pVar} = default({typeName});");
-                builder.AppendLine($"if ({AuthorizerContextReaderType}.TryGetString({requestVar}.RequestContext?.Authorizer?.Lambda, {CSharpLiteral.Format(key)}, out var {pRaw}ca))");
-                builder.BeginScope();
-                if (String.IsNullOrEmpty(param.ConverterMethod))
-                {
-                    builder.AppendLine($"{pVar} = {pRaw}ca;");
-                }
-                else
-                {
-                    var isEnum = param.ConverterMethod == "TryToEnum";
-                    var converterCall = isEnum
-                        ? $"{StringConverterType}.TryToEnum<{param.Type.GetBaseTypeName()}>({AsSpanMethod}({pRaw}ca), out var {pVar}tmp)"
-                        : $"{StringConverterType}.{param.ConverterMethod}({AsSpanMethod}({pRaw}ca), out var {pVar}tmp)";
-                    builder.AppendLine($"if (!{converterCall})");
-                    builder.BeginScope();
-                    AppendBindingFailure(builder, model, handler, hasFilter, NewBindingError("InvalidValue", "Authorizer", key), InvalidParameterMessage(key));
-                    builder.EndScope();
-                    builder.AppendLine($"{pVar} = {pVar}tmp;");
-                }
-                builder.EndScope();
-                builder.NewLine();
+                BuildReaderBinding(
+                    builder,
+                    model,
+                    handler,
+                    param,
+                    index,
+                    hasFilter,
+                    $"{AuthorizerContextReaderType}.TryGetString({requestVar}.RequestContext?.Authorizer?.Lambda, {CSharpLiteral.Format(key)}, out var {pRaw})",
+                    "Authorizer");
                 return;
 
             case ParameterBindingType.FromCookie:
@@ -726,9 +649,9 @@ internal static class LambdaSourceBuilder
     private static void BuildReaderBinding(SourceBuilder builder, LambdaModel model, HandlerModel handler, ParameterModel param, int index, bool hasFilter, string tryGetExpression, string source)
     {
         // 読み取り用ヘルパー（TryGetValue）で値を取り出し、string / Nullable<T> / スカラーに変換（配列は ALE0406 で除外済み）
-        // 値がなければ既定値（引数のデフォルト値があればそれ）のまま
+        // 値がなければ、必須の引数は 400、ほかは既定値（引数のデフォルト値があればそれ）のまま
         // Read the value with a TryGetValue helper and convert it to string, Nullable<T>, or a scalar (arrays are rejected by ALE0406)
-        // When the value is missing, keep the default (or the parameter's default value)
+        // When the value is missing, required parameters are a 400, and the others keep the default (or the parameter's default value)
         var pVar = $"p{index}";
         var pRaw = $"p{index}raw";
         var typeName = param.Type.FullName;
@@ -771,7 +694,23 @@ internal static class LambdaSourceBuilder
             builder.AppendLine($"{pVar} = {pVar}tmp;");
         }
         builder.EndScope();
+        AppendMissingValue(builder, model, handler, hasFilter, param, source);
         builder.NewLine();
+    }
+
+    private static void AppendMissingValue(SourceBuilder builder, LambdaModel model, HandlerModel handler, bool hasFilter, ParameterModel param, string source)
+    {
+        // 必須の引数の値がないときの応答を、値を読む if の else として出す
+        // Emit the response for a missing required value as the else of the if statement that reads it
+        if (!param.IsRequired())
+        {
+            return;
+        }
+
+        builder.AppendLine("else");
+        builder.BeginScope();
+        AppendBindingFailure(builder, model, handler, hasFilter, NewBindingError("MissingValue", source, param.Key), CSharpLiteral.Format("Missing parameter: " + param.Key));
+        builder.EndScope();
     }
 
     private static void BuildScalarOrArrayBinding(SourceBuilder builder, LambdaModel model, HandlerModel handler, ParameterModel param, int index, bool hasFilter, string dictExpr, string source)
@@ -782,6 +721,9 @@ internal static class LambdaSourceBuilder
         var pRaw = $"p{index}raw";
         var typeName = param.Type.FullName;
         var key = param.Key;
+        // payload v2 のヘッダー名は小文字で届く
+        // Header names of payload v2 arrive in lower case
+        var lookupKey = CSharpLiteral.Format(source == "Header" ? String.Concat(key.Select(Char.ToLowerInvariant)) : key);
         var defaultLiteral = param.HasDefault ? (param.DefaultValueLiteral ?? "default") : null;
 
         if (param.Type.IsArray && (param.Type.ElementType is not null))
@@ -792,7 +734,7 @@ internal static class LambdaSourceBuilder
             var converterMethod = param.ConverterMethod;
             builder.AppendLine($"var {pVar} = global::System.Array.Empty<{elemType}>();");
             builder.AppendLine($"if ({dictExpr} is not null &&");
-            builder.AppendLine($"    {dictExpr}.TryGetValue({CSharpLiteral.Format(key)}, out var {pRaw}) &&");
+            builder.AppendLine($"    {dictExpr}.TryGetValue({lookupKey}, out var {pRaw}) &&");
             builder.AppendLine($"    {pRaw} is not null)");
             builder.BeginScope();
             builder.AppendLine($"var {pVar}parts = {pRaw}.Split(',');");
@@ -840,7 +782,7 @@ internal static class LambdaSourceBuilder
             var init = defaultLiteral is not null ? $"({typeName}){defaultLiteral}" : $"({typeName})null";
             builder.AppendLine($"var {pVar} = {init};");
             builder.AppendLine($"if ({dictExpr} is not null &&");
-            builder.AppendLine($"    {dictExpr}.TryGetValue({CSharpLiteral.Format(key)}, out var {pRaw}) &&");
+            builder.AppendLine($"    {dictExpr}.TryGetValue({lookupKey}, out var {pRaw}) &&");
             builder.AppendLine($"    {pRaw} is not null)");
             builder.BeginScope();
             if (String.IsNullOrEmpty(converterMethod))
@@ -873,10 +815,12 @@ internal static class LambdaSourceBuilder
                 var init = defaultLiteral is not null ? $"({typeName}){defaultLiteral}" : $"default({typeName})!";
                 builder.AppendLine($"var {pVar} = {init};");
                 builder.AppendLine($"if ({dictExpr} is not null &&");
-                builder.AppendLine($"    {dictExpr}.TryGetValue({CSharpLiteral.Format(key)}, out var {pRaw}))");
+                builder.AppendLine($"    {dictExpr}.TryGetValue({lookupKey}, out var {pRaw}) &&");
+                builder.AppendLine($"    {pRaw} is not null)");
                 builder.BeginScope();
                 builder.AppendLine($"{pVar} = {pRaw};");
                 builder.EndScope();
+                AppendMissingValue(builder, model, handler, hasFilter, param, source);
                 builder.NewLine();
             }
             else
@@ -884,7 +828,7 @@ internal static class LambdaSourceBuilder
                 var init = defaultLiteral is not null ? $"({typeName}){defaultLiteral}" : $"default({typeName})";
                 builder.AppendLine($"var {pVar} = {init};");
                 builder.AppendLine($"if ({dictExpr} is not null &&");
-                builder.AppendLine($"    {dictExpr}.TryGetValue({CSharpLiteral.Format(key)}, out var {pRaw}) &&");
+                builder.AppendLine($"    {dictExpr}.TryGetValue({lookupKey}, out var {pRaw}) &&");
                 builder.AppendLine($"    {pRaw} is not null)");
                 builder.BeginScope();
                 var isEnum = converterMethod == "TryToEnum";
@@ -896,6 +840,7 @@ internal static class LambdaSourceBuilder
                 AppendBindingFailure(builder, model, handler, hasFilter, NewBindingError("InvalidValue", source, key), InvalidParameterMessage(key));
                 builder.EndScope();
                 builder.EndScope();
+                AppendMissingValue(builder, model, handler, hasFilter, param, source);
                 builder.NewLine();
             }
         }
@@ -963,11 +908,11 @@ internal static class LambdaSourceBuilder
             if (hasFilter)
             {
                 builder.AppendLine($"var result = ({AuthorizerResultType})ctx.Result!;");
-                builder.AppendLine($"return {AuthorizerResponseCall(handler, "result", hasFilter: true)};");
+                builder.AppendLine($"return {AuthorizerResponseCall(handler, "result")};");
             }
             else
             {
-                builder.AppendLine($"return {AuthorizerResponseCall(handler, NonNullResult(handler, "__result__"), hasFilter: false)};");
+                builder.AppendLine($"return {AuthorizerResponseCall(handler, NonNullResult(handler, "__result__"))};");
             }
         }
         else if ((handler.Type == HandlerType.HttpApi) || (handler.Type == HandlerType.FunctionUrl))
@@ -1108,19 +1053,19 @@ internal static class LambdaSourceBuilder
             : AuthorizerSimpleResponseType;
     }
 
-    private static string AuthorizerResponseCall(HandlerModel handler, string expression, bool hasFilter)
+    private static string AuthorizerResponseCall(HandlerModel handler, string expression)
     {
         // ToSimpleResponse / ToIamResponse は明示的実装のため、IAuthorizerResult へキャストして呼び出す
         // ToSimpleResponse / ToIamResponse are explicit implementations, so cast to IAuthorizerResult before calling
         return !handler.EnableSimpleResponses
-            ? $"(({AuthorizerResultType})({expression})).ToIamResponse({GetAuthorizerRouteArnExpression(handler, hasFilter)})"
+            ? $"(({AuthorizerResultType})({expression})).ToIamResponse({GetAuthorizerRouteArnExpression(handler)})"
             : $"(({AuthorizerResultType})({expression})).ToSimpleResponse()";
     }
 
-    private static string GetAuthorizerRouteArnExpression(HandlerModel handler, bool hasFilter)
+    private static string GetAuthorizerRouteArnExpression(HandlerModel handler)
     {
         return GetEntryRequestType(handler) == V2AuthorizerRequestType
-            ? hasFilter ? $"(({V2AuthorizerRequestType})ctx.Request).RouteArn" : "request.RouteArn"
+            ? "request.RouteArn"
             : "null";
     }
 }
